@@ -5,7 +5,7 @@ type: feature
 status: draft
 title: Step 4: matrix factorisation in PyTorch
 review_tier:
-intent_accepted:
+intent_accepted: 2026-11-27 by-agent    # owner: "accept 5"
 spec_accepted:
 plan_approved:
 live_checked:
