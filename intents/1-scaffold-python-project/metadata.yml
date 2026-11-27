@@ -6,14 +6,14 @@ status: draft
 title: Finish the project scaffolding: verify, lint, architecture, layout
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 1"
-spec_accepted:
+spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
 plan_approved:
 live_checked:
 merged:
 konmari:
 auto_authorized: 2026-11-27 by-agent    # owner: "/auto 1"
 auto_round:
-auto_stopped: spec drafted, waiting for spec_accepted
+auto_stopped:
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from
