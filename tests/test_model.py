@@ -75,6 +75,8 @@ def test_widths_and_init():
     assert torch.count_nonzero(m.item_bias.weight) == 0
     assert abs(m.user_emb.weight.std().item() - 0.1) < 0.01
     assert abs(m.user_emb.weight.mean().item()) < 0.01
+    assert abs(m.item_emb.weight.std().item() - 0.1) < 0.01
+    assert abs(m.item_emb.weight.mean().item()) < 0.01
     assert MatrixFactorization(2, 2).user_emb.weight.shape == (2, 32)
     assert float(MatrixFactorization(2, 2).global_mean) == 0.0
 

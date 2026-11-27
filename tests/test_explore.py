@@ -5,6 +5,7 @@ from fixtures import write_movielens
 
 from movie_recommender import explore as explore_module
 from movie_recommender.baseline import recommend_popular
+from movie_recommender.config import checkpoint_dir
 from movie_recommender.data import load_dataset
 from movie_recommender.explore import (
     BASELINE_BEGIN,
@@ -26,7 +27,7 @@ from movie_recommender.metrics import (
 )
 from movie_recommender.split import evaluation_set, render_split_markdown, time_split
 from movie_recommender.stats import render_markdown, render_mf_markdown, summarize
-from movie_recommender.train import TrainConfig, load_model, train_mf
+from movie_recommender.train import TrainConfig, TrainResult, load_model, train_mf
 
 
 @pytest.fixture
@@ -328,3 +329,30 @@ def test_train_is_mutually_exclusive_with_other_modes(other):
     with pytest.raises(SystemExit) as exc:
         main(["--train", other])
     assert exc.value.code == 2
+
+
+def test_mf_markers_are_the_documented_ones():
+    assert MF_BEGIN == "<!-- mf:begin -->"
+    assert MF_END == "<!-- mf:end -->"
+
+
+def test_train_defaults_are_the_default_config_and_checkpoint_path(mf_data, monkeypatch):
+    seen = {}
+    fixed = TrainResult(
+        train_loss=[1.0, 0.5],
+        val_rmse=[1.0, 0.9],
+        best_epoch=2,
+        baseline_rmse=1.1,
+        n_val_rows=2,
+        n_train_rows=16,
+        stopped_early=False,
+    )
+
+    def spy(train, val, n_users, n_items, config, path):
+        seen["config"], seen["path"] = config, path
+        return fixed
+
+    monkeypatch.setattr(explore_module, "train_mf", spy)
+    assert main(["--train"]) == 0
+    assert seen["config"] == TrainConfig()
+    assert seen["path"] == checkpoint_dir() / "mf.pt"

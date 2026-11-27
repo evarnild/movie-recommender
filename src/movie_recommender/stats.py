@@ -112,6 +112,7 @@ class _MfResult(Protocol):
 
 
 def render_mf_markdown(result: _MfResult) -> str:
+    # B10 reads (result, config); no config value appears in the block, so only the result.
     """The matrix-factorisation block: one measure per row, losses and RMSE to 4 decimals."""
     best = result.val_rmse[result.best_epoch - 1]
     gain = (result.baseline_rmse - best) / result.baseline_rmse * 100

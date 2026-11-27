@@ -265,7 +265,7 @@ def test_same_seed_same_curves_different_seed_differs(tmp_path):
 
 def test_empty_train_raises(tmp_path):
     _, val = low_rank()
-    with pytest.raises(ValueError, match="train"):
+    with pytest.raises(ValueError, match="train has no rows"):
         train_mf(_frame([], [], []), val, N_USERS, N_ITEMS, FAST, tmp_path / "mf.pt")
 
 
@@ -277,3 +277,43 @@ def test_no_warm_validation_rows_raises(tmp_path):
     with pytest.raises(ValueError, match="validation"):
         train_mf(train, cold, N_USERS + 1, N_ITEMS, FAST, tmp_path / "mf.pt")
     assert not (tmp_path / "mf.pt").exists()
+
+
+# --- the validation metric, the loader and the optimiser are built as specified ---
+
+
+def test_val_rmse_is_the_root_of_the_mean_squared_error(tmp_path):
+    train, val = low_rank()
+    config = dataclasses.replace(FAST, lr=0.0, max_epochs=1, seed=4)
+    result = train_mf(train, val, N_USERS, N_ITEMS, config, tmp_path / "mf.pt")
+    torch.manual_seed(4)
+    model = MatrixFactorization(N_USERS, N_ITEMS, 4, float(train.rating.mean()))
+    users, items, ratings = ratings_dataset(val).tensors
+    mse = torch.mean((model(users, items) - ratings) ** 2).item()
+    assert result.val_rmse[0] == pytest.approx(mse**0.5, rel=1e-5)
+    assert result.val_rmse[0] != pytest.approx(mse, rel=1e-3)
+
+
+def test_loader_and_optimiser_are_built_as_specified(tmp_path, monkeypatch):
+    loaders, optimisers = [], []
+    real_loader, real_adamw = train_module.DataLoader, torch.optim.AdamW
+
+    def loader_spy(*args, **kwargs):
+        loaders.append(kwargs)
+        return real_loader(*args, **kwargs)
+
+    def adamw_spy(*args, **kwargs):
+        optimisers.append(kwargs)
+        return real_adamw(*args, **kwargs)
+
+    monkeypatch.setattr(train_module, "DataLoader", loader_spy)
+    monkeypatch.setattr(torch.optim, "AdamW", adamw_spy)
+    train, val = low_rank()
+    config = dataclasses.replace(FAST, seed=7, weight_decay=0.03, max_epochs=1)
+    train_mf(train, val, N_USERS, N_ITEMS, config, tmp_path / "mf.pt")
+    (kwargs,) = loaders
+    assert kwargs["shuffle"] is True
+    assert kwargs["num_workers"] == 0
+    assert kwargs["batch_size"] == config.batch_size
+    assert kwargs["generator"].initial_seed() == 7
+    assert optimisers == [{"lr": config.lr, "weight_decay": 0.03}]
