@@ -5,7 +5,7 @@ type: feature
 status: draft
 title: Step 5: from rating prediction to ranking (MSE vs BPR)
 review_tier:
-intent_accepted:
+intent_accepted: 2026-11-27 by-agent    # owner: "accept 6"
 spec_accepted:
 plan_approved:
 live_checked:
