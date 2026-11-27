@@ -1,0 +1,21 @@
+# generated-by: movie-recommender/intent@0.3.0
+id: 9
+slug: wrap-up-notes
+type: feature
+status: draft
+title: Step 8: wrap-up, README and interview notes
+review_tier:
+intent_accepted:
+spec_accepted:
+plan_approved:
+live_checked:
+merged:
+konmari:
+auto_authorized:
+auto_round:
+auto_stopped:
+follows_up:
+links:
+  - docs/tutor-brief.md    the step this intent comes from
+blocked_by:
+  - 7    needs the final results and chart

@@ -1,0 +1,21 @@
+# generated-by: movie-recommender/intent@0.3.0
+id: 5
+slug: matrix-factorization
+type: feature
+status: draft
+title: Step 4: matrix factorisation in PyTorch
+review_tier:
+intent_accepted:
+spec_accepted:
+plan_approved:
+live_checked:
+merged:
+konmari:
+auto_authorized:
+auto_round:
+auto_stopped:
+follows_up:
+links:
+  - docs/tutor-brief.md    the step this intent comes from
+blocked_by:
+  - 4    RMSE is compared on the same split; the ranking harness follows

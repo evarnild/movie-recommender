@@ -1,0 +1,21 @@
+# generated-by: movie-recommender/intent@0.3.0
+id: 7
+slug: mmr-rerank
+type: feature
+status: draft
+title: Step 6: diversity re-ranking with MMR
+review_tier:
+intent_accepted:
+spec_accepted:
+plan_approved:
+live_checked:
+merged:
+konmari:
+auto_authorized:
+auto_round:
+auto_stopped:
+follows_up:
+links:
+  - docs/tutor-brief.md    the step this intent comes from
+blocked_by:
+  - 6    re-ranks the model's top 50

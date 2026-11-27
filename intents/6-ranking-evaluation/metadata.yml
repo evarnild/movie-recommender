@@ -1,0 +1,21 @@
+# generated-by: movie-recommender/intent@0.3.0
+id: 6
+slug: ranking-evaluation
+type: feature
+status: draft
+title: Step 5: from rating prediction to ranking (MSE vs BPR)
+review_tier:
+intent_accepted:
+spec_accepted:
+plan_approved:
+live_checked:
+merged:
+konmari:
+auto_authorized:
+auto_round:
+auto_stopped:
+follows_up:
+links:
+  - docs/tutor-brief.md    the step this intent comes from
+blocked_by:
+  - 5    scores the trained MF model with the step 3 harness
