@@ -15,7 +15,7 @@ If their reviews change those, this spec needs a revision before it is built.
 | --- | --- |
 | `docs/tutor-brief.md` → Step 4 | "`MatrixFactorization(n_users, n_items, dim=32)` with user and item embeddings, user and item biases and a global mean; `forward(users, items)` returns the predicted rating (dot product + biases)." "`train.py`: a `Dataset` of (user, item, rating) tensors and a `DataLoader` with shuffling; `MSELoss`, `AdamW` with weight decay; an epoch loop with validation RMSE, early stopping (patience 3), saving the best `state_dict`, and `torch.manual_seed`." Checkpoints: "training loss goes down; validation RMSE clearly beats the 'predict the global mean' baseline; a test checks the output shape; a test checks that a saved and reloaded model gives identical predictions." |
 | `docs/tutor-brief.md` → Rules, point 7 | "never tune on the test set". |
-| `docs/architecture.md` principles 1, 2 and Recorded exceptions | `model` is pure core (it may import `torch` but never `torch.save`/`torch.load`); `train` is the I/O and orchestration layer ("sets seeds and writes checkpoints"); one recorded exception, `explore → data`. `REVIEW-POLICY.md` names `train.py` as a live-check path and as Reviewed-tier "by meaning" because it loads checkpoints with `torch.load`. |
+| `docs/architecture.md` principles 1, 2 and Recorded exceptions | `model` is pure core (it may import `torch` but never `torch.save`/`torch.load`); `train` is the I/O and orchestration layer ("sets seeds and writes checkpoints"); one recorded exception, `explore → data`. `REVIEW-POLICY.md` names `train.py` as a live-check path and as Reviewed-tier "by meaning" because it loads checkpoints with `torch.load`. The owner chose (2026-11-27, "b /auto 5") a fourth **entry** layer over a second exception (I7, B13). |
 | `intents/3-time-split/spec.md` B1, B5 | `Split.train`/`val`/`test` frames with the `Dataset.ratings` columns; indices are global, so a user or item absent from train still has an index (and an embedding that is never trained). |
 | `intents/3-time-split/spec.md` B8 | Of 9,997 validation ratings on the real data, 8,481 involve a user or item absent from train: validation RMSE over all rows would mostly measure untrained embeddings. |
 | `intents/4-…/spec.md` B11, B12 | `explore` is the one command that wires data to the pure code and writes the blocks of `notes/results.md` (I7 there: no new entry-point module). |
@@ -101,6 +101,26 @@ If their reviews change those, this spec needs a revision before it is built.
   and by how much, quoting only numbers in the block, and that the ranking
   comparison is step 5 (§6), not made here.
 
+**The entry layer (owner's decision, I7)**
+
+- **B13.** `docs/architecture.md` principle 2 describes **four** layers, bottom
+  up: `config`; the pure core; I/O and orchestration (`data`, `train`,
+  `coldstart`); and **entry**, which holds `explore` and is the only layer that
+  may import from all the others (`config`, pure core and I/O). Dependencies
+  point down only, and the entry layer is imported by nothing. The *Modules
+  (layer …)* lines are updated (`explore` moves from `io` to a new `entry`
+  line), and the **Recorded exceptions** row for `explore → data` is removed
+  (the table is "(none yet)" again): the rule now covers it.
+- **B14.** `tests/architecture_check.py` encodes B13: a new layer `entry`
+  (`explore`) allowed to import `config`, `pure` and `io`; `ALLOWED_EXCEPTIONS`
+  is removed (or left empty if the checker's tests need the mechanism, with
+  the reason in a comment); the pure and I/O layers may not import `entry`;
+  `config` imports nothing. Behaviour for existing code is unchanged: every
+  current import still passes and every current violation still fails.
+- **B15.** `CLAUDE.md` → Architecture and the `docs/architecture.md`
+  module lists name the entry layer and say `explore` is its only member
+  (the data, split, baseline and training commands of the project).
+
 ## Interpretations
 
 - **I1.** Validation RMSE is computed only on validation rows whose user and
@@ -128,15 +148,13 @@ If their reviews change those, this spec needs a revision before it is built.
   already formats summary tables.
 - **I7.** Wiring data to `train_mf` needs a module that imports both `data`
   and `train`. `explore` is that module (as in §4 I7). Importing `train` from
-  `explore` is an I/O → I/O import that the table forbids and the recorded
-  exception does not cover (`explore → data` only). **This needs a decision
-  at the spec stop:** (a) record a second exception, `("explore", "train")`
-  in `docs/architecture.md` and `ALLOWED_EXCEPTIONS` (the smallest change, in
-  line with the owner's earlier choice (a)); (b) introduce a fourth layer,
-  "entry", holding `explore` (and later `coldstart` wiring), allowed to import
-  `config`, pure and I/O, which replaces the recorded exception. The spec
-  assumes (a) so that the plan can be written, and the plan changes if the
-  owner chooses (b).
+  `explore` is an I/O → I/O import that the layer table forbids. **Decided by
+  the owner on 2026-11-27 ("b /auto 5"): option (b)**, a fourth layer "entry"
+  holding `explore` (B13–B15), which replaces the recorded `explore → data`
+  exception instead of adding a second one. This is a structural change
+  made inside §5 because §5 is the change that needs it (principle 12); the
+  plan lists it as its own subtask, and the review judges it as planned scope,
+  not as refactoring mixed into a feature.
 
 ## Acceptance criteria
 
@@ -197,8 +215,15 @@ If their reviews change those, this spec needs a revision before it is built.
   review (pass 6).
 - **AC16** (layering): `model` is accepted as pure core and `train` as I/O by
   `tests/test_architecture.py`; `model.py` never calls `torch.save` or
-  `torch.load`; `explore → train` is accepted according to the owner's
-  decision on I7. Test: `tests/test_architecture.py`.
+  `torch.load`. Test: `tests/test_architecture.py`.
+- **AC17** (B13, B14): the checker accepts `explore` (entry) importing `data`,
+  `train`, `split`, `stats` and `config`, and rejects, one snippet each: a pure
+  module importing `explore`; an I/O module importing `explore`; `explore`
+  importing a module missing from the layer table; `config` importing a
+  project module; `train` importing `data` (I/O → I/O is forbidden again, with
+  no exception). The doc/checker consistency test compares the `Modules (layer
+  …)` lines including `entry`, and the Recorded exceptions table has no
+  `explore → data` row. Test: `tests/test_architecture.py`.
 
 ## Non-functional
 
@@ -214,8 +239,8 @@ If their reviews change those, this spec needs a revision before it is built.
   real data is expected to be well under a few minutes (measured, not assumed,
   in the Progress entry).
 - **Autonomy:** the implementer adds `model.py`, `train.py`, the `--train`
-  mode, `checkpoint_dir()`, `render_mf_markdown`, tests and notes. No new
-  dependency (torch, NumPy and pandas are declared).
+  mode, `checkpoint_dir()`, `render_mf_markdown`, the entry layer (B13–B15),
+  tests and notes. No new dependency (torch, NumPy and pandas are declared).
 
 ## Out of scope
 
@@ -224,7 +249,8 @@ If their reviews change those, this spec needs a revision before it is built.
 - BPR or any implicit-feedback loss, negative sampling (§6).
 - Hyper-parameter search, learning-rate schedules, GPU, mixed precision.
 - Test-period evaluation.
-- A separate entry-point module (I7).
+- Moving `coldstart` or any module into the entry layer (§8 decides its own
+  placement).
 
 ## Assumptions I made
 
@@ -243,4 +269,7 @@ If their reviews change those, this spec needs a revision before it is built.
   reproduces the same numbers.
 - The Reviewed tier applies by meaning (`train.py` loads checkpoints with
   `torch.load`), so the owner reads the diff.
+- The owner did not answer the validation-rows point (I1) with "b /auto 5";
+  the spec keeps warm rows only, and the owner can still change it at the
+  spec stop.
 - §4 must be merged before this is built (`blocked_by: 4`, already recorded).
