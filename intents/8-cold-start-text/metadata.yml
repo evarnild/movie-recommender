@@ -11,7 +11,7 @@ plan_approved:
 live_checked:
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
-auto_authorized:
+auto_authorized: 2026-11-27 by-agent    # owner: "/auto 8"
 auto_round:
 auto_stopped:
 follows_up:
