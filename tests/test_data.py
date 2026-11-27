@@ -183,6 +183,21 @@ def test_error_genre_value_not_zero_one():
         build_dataset(_ratings_frame([(1, 1, 3, 1)]), items, GENRES)
 
 
+@pytest.mark.parametrize("column", ["user_id", "item_id", "rating", "timestamp"])
+def test_error_float_ratings_column(column):
+    ratings = _ratings_frame([(1, 1, 3, 1)])
+    ratings[column] = ratings[column].astype("float64")
+    with pytest.raises(ValueError, match=f"ratings column '{column}'"):
+        build_dataset(ratings, _items_frame([1]), GENRES)
+
+
+def test_error_float_items_item_id():
+    items = _items_frame([1])
+    items["item_id"] = items["item_id"].astype("float64")
+    with pytest.raises(ValueError, match="items column 'item_id'"):
+        build_dataset(_ratings_frame([(1, 1, 3, 1)]), items, GENRES)
+
+
 def test_error_non_integer_rating_dtype():
     ratings = _ratings_frame([(1, 1, 3, 1)])
     ratings["rating"] = ratings["rating"].astype("float64")

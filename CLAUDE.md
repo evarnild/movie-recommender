@@ -151,13 +151,17 @@ down only (`tests/test_architecture.py` enforces it from the imports):
 
 1. `config`: paths only. `data_dir()` returns `MOVIELENS_DIR` if set, else
    `<repo>/data/ml-100k`; it does no I/O. No other module hard-codes a path.
-2. **Pure core**: `split`, `metrics`, `baseline`, `rerank`, `model`. Arrays,
+2. **Pure core**: `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`
+   (dataset summary and its Markdown). Arrays,
    tensors and dataframes in, the same out. They never import `os`,
    `pathlib`, `shutil`, `requests`, `urllib`, `sentence_transformers`,
    `huggingface_hub`, never call `torch.save` or `torch.load`, and never import
    `data`, `train` or `coldstart`.
 3. **I/O and orchestration**: `data` (reads the dataset files), `train`
-   (seeds, loops, checkpoints), `coldstart` (downloads an embedding model).
+   (seeds, loops, checkpoints), `coldstart` (downloads an embedding model),
+   `explore` (the `python -m movie_recommender.explore` entry point).
+   One recorded exception to the rule above: `explore` imports `data` (reason in
+   `docs/architecture.md`, "Recorded exceptions").
 
 Conventions: seeds are set in `train`, never in the pure core. Tests never
 read real data; a test that needs it carries `@pytest.mark.needs_data` and is

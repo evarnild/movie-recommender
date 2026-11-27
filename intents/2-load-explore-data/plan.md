@@ -227,7 +227,7 @@ Divergences from the plan:
 - `DataSummary` gained `top_decile_items` (the decile size, shown in the table
   and asserted for the ceil rule).
 - `summarize` raises `ValueError` on an empty ratings frame.
-- The decile size uses integer ceil, because `ceil(0.10 * 50)` in floats is 6.
+- The decile size uses integer ceil, (exact for any n).
 - Mutants run (all killed except two equivalent ones): u.data, u.genre and
   u.item path swaps (D1b, D2, D3), latin-1 -> utf-8, unsorted ids, items sorted
   by title, rating range, genre dtype, default dir, floor decile, sparsity

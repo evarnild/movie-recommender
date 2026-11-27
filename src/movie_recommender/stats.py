@@ -51,7 +51,7 @@ def summarize(dataset: _Rated) -> DataSummary:
     per_item = np.bincount(ratings["item_idx"].to_numpy(), minlength=n_items)
     # I1: the top 10% is of the whole catalogue (every item, rated or not),
     # ranked by rating count; a stable sort breaks ties by lower item_idx.
-    # Integer ceil: ceil(0.10 * 50) in floats can give 6.
+    # Integer ceil: exact for any n.
     top_n = -(-n_items // 10)
     top_items = np.argsort(-per_item, kind="stable")[:top_n]
     top_share = float(per_item[top_items].sum()) / n_ratings

@@ -24,6 +24,7 @@ def test_write_creates_file_with_markers(block, tmp_path, capsys):
     target = tmp_path / "notes" / "data.md"
     assert main(["--write", str(target)]) == 0
     assert target.read_text(encoding="utf-8") == f"{BEGIN}\n{block}{END}\n"
+    assert b"\r\n" not in target.read_bytes()
     assert capsys.readouterr().out == block
 
 

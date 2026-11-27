@@ -12,6 +12,7 @@ def _dataset(rows, n_users, n_items):
 
 
 # 4 users, 5 items, 8 ratings. Item 0 and item 1 tie at 3 ratings; item 4 has none.
+# The share is the same whichever tied item is taken.
 SMALL = _dataset(
     [(0, 0, 5), (1, 0, 4), (2, 0, 4), (0, 1, 3), (1, 1, 1), (3, 1, 5), (2, 2, 2), (3, 3, 4)],
     n_users=4,
@@ -27,7 +28,7 @@ def test_summarize_hand_computed_counts():
     assert s.unrated_items == 1
 
 
-def test_top_decile_one_item_of_five_with_tie_broken_by_lower_index():
+def test_top_decile_share_same_whichever_tied_item_is_taken():
     s = summarize(SMALL)
     assert s.top_decile_items == 1  # ceil(0.10 * 5)
     assert s.top_decile_share == pytest.approx(3 / 8)
@@ -44,20 +45,25 @@ def test_top_decile_size_is_ceil_not_floor():
 
 
 def test_top_decile_size_exact_multiple_of_ten():
-    # 50 items -> exactly 5 items (float 0.10 * 50 must not round up to 6).
+    # 50 items -> exactly 5 items (integer ceil, exact for any n).
     rows = [(0, i, 3) for i in range(50)]
     s = summarize(_dataset(rows, n_users=1, n_items=50))
     assert s.top_decile_items == 5
     assert s.top_decile_share == pytest.approx(5 / 50)
 
 
-def test_top_decile_tie_picks_lower_item_idx():
+def test_top_decile_share_with_tie_at_the_boundary():
     # Items 1 and 2 tie below item 0; with 20 items the decile is 2 items, so
-    # item 0 and the lower-index tied item (1) are taken, not item 2.
+    # item 0 plus one of the tied items is taken; the share is the same either way.
     rows = [(0, 0, 5), (1, 0, 5), (2, 0, 5), (0, 1, 4), (0, 2, 4)]
     s = summarize(_dataset(rows, n_users=3, n_items=20))
     assert s.top_decile_items == 2
     assert s.top_decile_share == pytest.approx(4 / 5)
+
+
+def test_rating_value_never_given_counts_zero():
+    s = summarize(_dataset([(0, 0, 1), (1, 0, 3), (2, 1, 5)], n_users=3, n_items=2))
+    assert s.rating_counts == {1: 1, 2: 0, 3: 1, 4: 0, 5: 1}
 
 
 def test_summarize_empty_ratings_raises():
