@@ -37,9 +37,13 @@ review changes either, this spec needs a revision before it is built.
   row order.
 - **B3.** Hence `max(train.timestamp) < min(val.timestamp)` and
   `max(val.timestamp) < min(test.timestamp)` (strict, which implies the
-  brief's "≤"). Each period holds at least its requested share of the rows
-  (the cut moves later, never earlier, when ties force it); the achieved
-  sizes are reported (B9).
+  brief's "≤"). Train holds at least `ceil(train_frac × n)` rows, and train
+  plus validation at least `ceil((train_frac + val_frac) × n)` rows. When ties
+  force a cut later, validation and test can be smaller than their requested
+  share; the achieved sizes are reported (B9). *(Amended 2026-11-27 on the
+  owner's yes: the first version said each period holds at least its share,
+  which is false for validation and test, found by the implementer on the
+  real data: 80,003 / 9,997 / 10,000.)*
 - **B4.** `time_split` raises `ValueError` when: the fractions are not in
   `(0, 1)` or `train_frac + val_frac >= 1`; the input is empty; or a period
   comes out empty (for example all timestamps equal). The message says which.
@@ -152,8 +156,9 @@ review changes either, this spec needs a revision before it is built.
   markers and replaces the block; `explore` without `--split` writes no split
   block. Test: `tests/test_explore.py`.
 - **AC10** (real data; `needs_data`, B1–B3): with the real files the three
-  periods sum to 100,000 ratings, are strictly time-ordered, and each holds at
-  least 80%, 10% and 10% of the rows. Test: `tests/test_split_real.py`.
+  periods sum to 100,000 ratings, are strictly time-ordered, train holds at
+  least 80,000 rows and train plus validation at least 90,000. Test:
+  `tests/test_split_real.py`. *(Amended 2026-11-27 with B3.)*
 - **AC11** (B11): the generated block in `notes/split.md` equals the output of
   B9 on the real data. Test: `tests/test_split_real.py` (`needs_data`); the
   paragraph below it is checked in review (pass 6).
