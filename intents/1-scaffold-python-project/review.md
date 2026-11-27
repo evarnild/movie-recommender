@@ -3,18 +3,108 @@
 
 verdict: rework
 tier: reviewed
-reviewed-commit: 11e9c891328de1d1e4f56e3cf5c60ff74e3dc61b
-round: 1
+reviewed-commit: a6f1aaadbc01681f1aeb58934e4db504526610cf
+round: 2
 sampled: no
 run: auto
 live-check: owed
+
+Tier set by input 1, the paths: the diff edits `REVIEW-POLICY.md` and
+`scripts/intent-check-lib.mjs`, Reviewed by path. `review_tier:` is empty. No
+CRITICAL or HIGH finding this round. The reviewer's draft said `escalate`; one
+finding is a "Needs decision:", and `REVIEW-POLICY.md` → "The report" gives
+that the verdict `rework` (an auto run stops for the owner on it).
+`npm run sdlc:scan -- --sample-due auto --exclude 1`: `sampled: no`.
+
+## Passes
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass. The extra guard in `tests/conftest.py` is a divergence recorded in Progress. |
+| 2 | Type check | pass. The only error is the owed live check, which is the owner's to clear. |
+| 3 | Behaviour against the spec | pass. B4 and B6 are now proven. AC1–AC10 stand as in round 1. |
+| 4 | Tests prove the behaviour | findings (1). F3, D1b, D2, D3 killed. Guard mutants G3, G4, G5, G6 survive. |
+| 5 | Conventions (`CLAUDE.md`) | pass |
+| 6 | Numbers in prose | pass |
+| 7 | Documentation | pass |
+| 8 | Guardrails and hygiene | pass |
+| 9 | Repository-specific footguns | findings (1), MEDIUM (same as pass 4) |
+| 10 | Architecture | pass |
+
+## Type check
+```
+type-check: FAIL (intent 1, feature)
+  error: A live check is owed and not recorded. Do the steps in intents/1-scaffold-python-project/review.md → ## Live check, then set live_checked: <date> in intents/1-scaffold-python-project/metadata.yml.
+  note:  26 file(s), 697 line(s) changed outside intents/.
+```
+The only error is the owed live check set by round 1: the owner's to clear, not rework.
+
+## Findings
+- **MEDIUM** `tests/conftest.py:17-23`: the new guard breaks legitimate skips, and nothing tests the guard itself.
+  - The guard raises `UsageError` for any test outside `needs_data` that carries a `skip` marker, including one an author wrote on purpose. A scratch probe with `@pytest.mark.skip(reason="not yet")` printed `needs_data skip logic skipped other tests: [...]`, `no tests ran`, exit 4 without data (`32 passed, 3 skipped` with data). So a future `@pytest.mark.skip` turns `npm run verify` red in every spawned worktree (no `data/`) while the main checkout stays green, and the message blames the `needs_data` logic. `skipif` and `pytest.skip()` are not affected.
+  - The guard does not hide a failure (it fails loudly, exit 4).
+  - Its own lines are unproven: G3, G4, G5, G6 survive in both modes because the guard never fires in the real suite.
+  - It is narrow: adding `skipif` instead of `skip` to unmarked items (F3b, additive) gets past it (`32 skipped`, exit 0, without data).
+  - **Needs decision:** how the guard tells its own skip from an author's. (a) Flag only the markers this hook added: `any(m.kwargs.get("reason") == SKIP_REASON for m in item.iter_markers("skip"))`, or compare identity with `skip.mark`. (b) Replace the marker inspection with an outcome check, for example fail the session when no unmarked test ran. (c) Keep the guard as written and accept that `@pytest.mark.skip` is banned in this repo, written down in `CLAUDE.md` → Conventions. Whichever is chosen, add a pytester case that proves the guard fires (G3, G4, G6 die), and for (a) or (c) a case showing how an author's `@pytest.mark.skip(reason="other")` behaves.
+- **LOW** `tests/conftest.py:13,20`: `"needs_data" in item.keywords` also matches a node *name* `needs_data` (keywords include parent node names). Nothing like that exists today. Worth a look: `item.get_closest_marker("needs_data")`.
+- **LOW** carried from round 1, Worth a look, no rework: `tests/test_architecture.py:67` uses `glob`, not `rglob`; checker survivors A15, A17, A22 are equivalent or near-equivalent; stale comments in `scripts/spawn-intent.mjs:8` and `scripts/size-budget-lib.mjs:24-26`.
+
+Surviving mutants (each run alone, with and without `MOVIELENS_DIR`, all exit 0): G3 `tests/conftest.py:23` the `raise pytest.UsageError(...)` line → `pass`; G4 `:22` `if wrongly_skipped:` → `if False:`; G5 `:20` `get_closest_marker("skip")` → `get_closest_marker("skipif")`; G6 `:20` `... and item.get_closest_marker("skip")` → `... and False`. Not a one-line mutant: F3b (above).
+
+Killed: F3 (exit 4 without data; with data `test_skipped_when_data_absent` fails), D1b, D2, D3 (`test_data_paths.py::test_loaders_read_from_data_dir`, `FileNotFoundError`, both modes), G1, G2, F5.
+
+### Round 1 findings: resolution
+- **HIGH** F3 `tests/conftest.py:13`: resolved (unmarked test, assertions, guard); the guard brings the MEDIUM above.
+- **HIGH** D1b, D2, D3 `data.py:9,19,24`: resolved by `tests/test_data_paths.py`.
+- **LOW** `tests/architecture_check.py:25` comment: resolved.
+- **LOW** `glob` vs `rglob`, A15/A17/A22, stale comments: open, Worth a look.
+
+## Not checked
+- The Node kit tests did not run per mutant; the rework touches no `scripts/` file. `npm run verify` ran once on the unmutated tree.
+- F3's kill was read from pytest's exit code 4, not through the `npm run verify` `&&` chain.
+- POSIX: `test_data_paths.py` writes with `write_text` (CRLF on Windows); LF was not run.
+- `load_items`/`load_ratings` loading logic beyond path wiring: §2's.
+- The guard with `-k`, `--deselect`, `xfail` and class- or module-level `needs_data` markers.
+- Round-1 items not re-run (AC8 in a fresh worktree, ruff config P2/P3, JS mutants J1–J6): the rework did not touch them.
+- Rebase onto current `main` (the branch is behind the §2 and §3 bookkeeping commits).
+
+## Live check
+- owed: `REVIEW-POLICY.md` → "Live checks" rule 1. The diff touches `src/movie_recommender/data.py`, which has `def main()` and `if __name__ == "__main__":`.
+- steps (PowerShell):
+  1. `cd C:\Users\eric\src\movie-recommender-wt\1-scaffold-python-project`, then `$env:MOVIELENS_DIR = "C:\Users\eric\src\movie-recommender\data\ml-100k"`, then `uv run python -m movie_recommender.data`
+  2. In that shell, `npm run verify`
+  3. `Remove-Item Env:MOVIELENS_DIR`, then `uv run python -m movie_recommender.data` again, then `npm run verify` again
+- you should see:
+  1. The first five rating rows, `196 242 3 881250949` through `166 346 1 886397596`, under `user_id item_id rating timestamp`.
+  2. The kit tests (`pass 373`), `All checks passed!`, then `32 passed` with nothing skipped.
+  3. A `FileNotFoundError` naming `...\1-scaffold-python-project\data\ml-100k\u.data` (no `c:/users/...` path), then verify ending with `31 passed, 1 skipped`.
+
+## Verified myself vs. taken on trust
+Verified by the reviewer at `a6f1aaa`: `npm run verify` exit 0 (kit 373 pass, ruff clean, pytest `31 passed, 1 skipped`); with real data `32 passed`; `check:intent` FAIL only for the owed live check; the rework diff `11e9c89..HEAD` touches only `tests/conftest.py`, `tests/test_conftest_skip.py`, the new `tests/test_data_paths.py`, one comment in `tests/architecture_check.py` and intent files; 12 mutants run with a harness that checked each change and restored byte-for-byte; the legitimate-skip probe (file created and deleted); the live-check commands run as evidence only.
+
+**Coordinator, re-run** (worktree at `a6f1aaa`, `git status --short` clean after):
+- `npm run verify`: kit tests, ruff clean, pytest `31 passed, 1 skipped`: matches the reviewer and the implementer.
+- `npm run check:intent`: FAIL only for the owed live check: matches.
+- G3, G4, G5, G6: each `31 passed, 1 skipped`, survive: match the reviewer.
+
+Taken on trust: that `uv` resolves the project's own toolchain; the round-1 items not re-run.
+
+# Round 1 (history)
+
+
+- verdict: rework
+- tier: reviewed
+- reviewed-commit: 11e9c891328de1d1e4f56e3cf5c60ff74e3dc61b
+- round: 1
+- sampled: no
+- run: auto
+- live-check: owed
 
 Tier set by input 1, the paths: the diff edits `REVIEW-POLICY.md` and
 `scripts/intent-check-lib.mjs`, which are Reviewed by path. Input 3 (two HIGH
 findings) would also escalate it. `review_tier:` in metadata is empty.
 `npm run sdlc:scan -- --sample-due auto --exclude 1`: `sampled: no`.
 
-## Passes
+### Passes
 | # | Pass | Result |
 | --- | --- | --- |
 | 1 | Intent and plan match | pass |
@@ -28,7 +118,7 @@ findings) would also escalate it. `review_tier:` in metadata is empty.
 | 9 | Repository-specific footguns | pass (list is empty); one candidate proposed below |
 | 10 | Architecture | findings (1), LOW |
 
-## Type check
+### Type check
 ```
 > movie-recommender@0.0.0 check:intent
 > node scripts/check-intent.mjs
@@ -38,7 +128,7 @@ type-check: PASS (intent 1, feature)
 exit: 0
 ```
 
-## Findings
+### Findings
 - **HIGH** `tests/conftest.py:13` and `tests/test_conftest_skip.py:3-8,28,35`: the skip logic is not proven to skip only `needs_data` tests.
   - Mutant F3 changes `if "needs_data" in item.keywords:` to `if True:`. It survives without data (`31 skipped`, exit 0, so `npm run verify` stays green with the whole Python suite skipped) and with `MOVIELENS_DIR` set to real data (`31 passed`).
   - Cause: the pytester fixture `TEST_BODY` holds only one marked test, so "skip everything" and "skip the marked one" look the same. This breaks the premise of B4/B1: the unmarked suite always runs.
@@ -64,7 +154,7 @@ Killed (44): `config.py` C1–C5; `conftest.py` F1, F2, F4; `architecture_check.
 
 Proposed pass-9 footgun (for the owner to add if it recurs): "A test-selection hook (skip or deselect logic) can silence the whole suite and leave `verify` green. Its test must include an item that has to keep running."
 
-## Not checked
+### Not checked
 - **AC8 in a fresh worktree:** `npm run setup:worktree` ran (exit 0) only in the existing, already-synced worktree. B2's "no network once synced" was not tested offline.
 - **Ruff configuration:** `select` and `line-length` in `pyproject.toml` have no test (P2 and P3 survive); checked by reading and by `ruff check` passing.
 - **`package.json` scripts:** the `verify` chain, `lint:py` and `test:py` are proven only by the AC1 manual plants, not by an automated test (per spec).
@@ -74,7 +164,7 @@ Proposed pass-9 footgun (for the owner to add if it recurs): "A test-selection h
 - **`docs/sdlc-grid.md`** still describes the pre-§1 state; it is generated by `/grid`, so it is not judged here.
 - **Branch position:** the branch is behind `main` (bookkeeping commits for §2 and §3). Rebase conflicts were not checked.
 
-## Live check
+### Live check
 - owed: `REVIEW-POLICY.md` → "Live checks" rule 1, as this branch writes it: "any `__main__.py` or module with a `main()` entry point". The diff touches `src/movie_recommender/data.py`, which has `def main()` and `if __name__ == "__main__":`. The plan's Validation says "Live check: none", but that predates the rule this change adds.
 - steps (PowerShell):
   1. `cd C:\Users\eric\src\movie-recommender-wt\1-scaffold-python-project`, then `$env:MOVIELENS_DIR = "C:\Users\eric\src\movie-recommender\data\ml-100k"`, then `uv run python -m movie_recommender.data`
@@ -85,7 +175,7 @@ Proposed pass-9 footgun (for the owner to add if it recurs): "A test-selection h
   2. The kit tests, then `All checks passed!`, then `31 passed` with nothing skipped.
   3. A `FileNotFoundError` naming `...\1-scaffold-python-project\data\ml-100k\u.data` (the default resolves to the repo's `data/ml-100k`, with no `c:/users/...` path).
 
-## Verified myself vs. taken on trust
+### Verified myself vs. taken on trust
 Verified by the reviewer, in the worktree on 11e9c89:
 - `npm run verify`: exit 0 (kit `373 pass`, ruff `All checks passed!`, pytest `30 passed, 1 skipped`).
 - `npm run check:intent`: PASS. `npm run size:baseline`: `{}`, no drift.
