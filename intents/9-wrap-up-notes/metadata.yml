@@ -5,7 +5,7 @@ type: feature
 status: draft
 title: Step 8: wrap-up, README and interview notes
 review_tier:
-intent_accepted:
+intent_accepted: 2026-11-27 by-agent    # owner: "accept 9"
 spec_accepted:
 plan_approved:
 live_checked:
