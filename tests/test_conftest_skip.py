@@ -6,6 +6,10 @@ import pytest
 @pytest.mark.needs_data
 def test_marked():
     pass
+
+
+def test_unmarked():
+    pass
 """
 
 CONFTEST = """
@@ -25,11 +29,11 @@ def run(pytester, monkeypatch, data_path):
 
 def test_skipped_when_data_absent(pytester, monkeypatch, tmp_path):
     result = run(pytester, monkeypatch, tmp_path)
-    result.assert_outcomes(skipped=1)
+    result.assert_outcomes(passed=1, skipped=1)
     result.stdout.fnmatch_lines(["*MovieLens 100K not found*"])
 
 
 def test_runs_when_data_present(pytester, monkeypatch, tmp_path):
     (tmp_path / "u.data").write_text("")
     result = run(pytester, monkeypatch, tmp_path)
-    result.assert_outcomes(passed=1)
+    result.assert_outcomes(passed=2)
