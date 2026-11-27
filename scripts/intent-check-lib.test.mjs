@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import { each, expect } from './expect.mjs';
 import {
   ADJUSTMENT_LIMITS,
+  CORE_CODE,
   checkChange,
   formatResult,
   parseArgs,
@@ -31,6 +32,18 @@ const base = (over = {}) => ({
     { path: 'src/core/router.test.ts', added: 20, deleted: 0 },
   ],
   ...over,
+});
+
+describe('CORE_CODE', () => {
+  const isCore = (p) => CORE_CODE.some((re) => re.test(p));
+  each(['src/movie_recommender/data.py', 'src/movie_recommender/sub/metrics.py'])('treats %s as core', (p) => expect(isCore(p)).toBe(true));
+  each([
+    ['the package __init__', 'src/movie_recommender/__init__.py'],
+    ['a test', 'tests/test_x.py'],
+    ['a kit script', 'scripts/x.mjs'],
+    ['another package', 'src/other/x.py'],
+    ['a non-Python file', 'src/movie_recommender/x.txt'],
+  ])('does not treat %s as core', (_n, p) => expect(isCore(p)).toBe(false));
 });
 
 describe('parseBranch', () => {
@@ -121,7 +134,7 @@ describe('checkChange', () => {
     const files = Array.from({ length: 6 }, (_, i) => ({ path: `docs/a${i}.md`, added: 1, deleted: 0 }));
     expect(checkChange(base({ ...adj, diff: files })).routes.join()).toMatch(/6 files/);
 
-    const rules = checkChange(base({ ...adj, diff: [{ path: 'src/core/config.ts', added: 1, deleted: 1 }] }));
+    const rules = checkChange(base({ ...adj, diff: [{ path: 'src/movie_recommender/config.py', added: 1, deleted: 1 }] }));
     expect(rules.routes.join()).toMatch(/core code/);
   });
 
@@ -160,7 +173,7 @@ describe('checkChange', () => {
         branch: 'feat/27-x',
         metadata: meta({ type: 'feature', spec_accepted: '2026-10-07' }),
         intentFiles: ['intent.md', 'spec.md', 'plan.md', 'metadata.yml'],
-        diff: [{ path: 'src/core/triage.ts', added: 30, deleted: 2 }],
+        diff: [{ path: 'src/movie_recommender/triage.py', added: 30, deleted: 2 }],
       }),
     );
     expect(r.routes.join()).toMatch(/Core code .* no test change/);
