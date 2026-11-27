@@ -2,7 +2,7 @@
 id: 5
 slug: matrix-factorization
 type: feature
-status: draft
+status: in-review
 title: Step 4: matrix factorisation in PyTorch
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 5"
