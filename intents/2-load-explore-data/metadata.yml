@@ -7,13 +7,13 @@ title: Step 1: load and explore MovieLens 100K
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 2 and 3"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes to 2"
-plan_approved:
+plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 2" (auto_authorized 2026-11-27)
 live_checked:
 merged:
 konmari:
 auto_authorized: 2026-11-27 by-agent    # owner: "/auto 2"
 auto_round:
-auto_stopped:
+auto_stopped: blocked by 1
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from
