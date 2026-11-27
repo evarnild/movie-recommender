@@ -2,7 +2,8 @@ import pytest
 from fixtures import write_movielens
 
 from movie_recommender.data import load_dataset
-from movie_recommender.explore import BEGIN, END, main, splice_block
+from movie_recommender.explore import BEGIN, END, SPLIT_BEGIN, SPLIT_END, main, splice_block
+from movie_recommender.split import evaluation_set, render_split_markdown, time_split
 from movie_recommender.stats import render_markdown, summarize
 
 
@@ -60,3 +61,76 @@ def test_file_without_markers_gets_block_appended():
 def test_broken_markers_raise(text):
     with pytest.raises(ValueError, match="marker|comes before"):
         splice_block(text, "B\n")
+
+
+@pytest.fixture
+def split_block(tmp_path, monkeypatch):
+    data = tmp_path / "ml"
+    data.mkdir()
+    items = [10, 20, 30, 40]
+    ratings = [(1 + i % 5, items[i % 4], 1 + i % 3 + 2, 881250000 + i * 100) for i in range(20)]
+    write_movielens(data, ratings=ratings)
+    monkeypatch.setenv("MOVIELENS_DIR", str(data))
+    s = time_split(load_dataset(data).ratings)
+    return render_split_markdown(s, evaluation_set(s.val, s.train), evaluation_set(s.test, s.train))
+
+
+def test_split_prints_split_block_not_data_block(split_block, capsys):
+    assert main(["--split"]) == 0
+    assert capsys.readouterr().out == split_block
+
+
+def test_split_write_creates_file_with_split_markers(split_block, tmp_path):
+    target = tmp_path / "notes" / "split.md"
+    assert main(["--split", "--write", str(target)]) == 0
+    text = target.read_text(encoding="utf-8")
+    assert text == f"{SPLIT_BEGIN}\n{split_block}{SPLIT_END}\n"
+    assert BEGIN not in text
+    assert b"\r\n" not in target.read_bytes()
+
+
+def test_split_write_again_keeps_outside_text_and_data_block(split_block, tmp_path):
+    target = tmp_path / "both.md"
+    target.write_text(
+        f"# T\n\n{BEGIN}\nDATA\n{END}\n\nmine\n\n{SPLIT_BEGIN}\nSTALE\n{SPLIT_END}\n\nend\n",
+        encoding="utf-8",
+    )
+    main(["--split", "--write", str(target)])
+    assert target.read_text(encoding="utf-8") == (
+        f"# T\n\n{BEGIN}\nDATA\n{END}\n\nmine\n\n{SPLIT_BEGIN}\n{split_block}{SPLIT_END}\n\nend\n"
+    )
+
+
+def test_data_write_writes_no_split_block(block, tmp_path):
+    target = tmp_path / "data.md"
+    main(["--write", str(target)])
+    assert SPLIT_BEGIN not in target.read_text(encoding="utf-8")
+
+
+def test_data_write_leaves_existing_split_block_alone(block, tmp_path):
+    target = tmp_path / "both.md"
+    target.write_text(f"{SPLIT_BEGIN}\nS\n{SPLIT_END}\n", encoding="utf-8")
+    main(["--write", str(target)])
+    text = target.read_text(encoding="utf-8")
+    assert f"{SPLIT_BEGIN}\nS\n{SPLIT_END}\n" in text
+    assert f"{BEGIN}\n{block}{END}\n" in text
+
+
+def test_splice_block_with_other_markers():
+    assert splice_block("x\n", "B\n", "<a>", "<b>") == "x\n\n<a>\nB\n<b>\n"
+
+
+def test_split_write_replaces_block_in_file_with_only_split_markers(split_block, tmp_path):
+    target = tmp_path / "only.md"
+    target.write_text(f"{SPLIT_BEGIN}\nOLD\n{SPLIT_END}\n", encoding="utf-8")
+    main(["--split", "--write", str(target)])
+    assert target.read_text(encoding="utf-8") == f"{SPLIT_BEGIN}\n{split_block}{SPLIT_END}\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [f"{SPLIT_BEGIN}\nonly begin\n", f"{SPLIT_BEGIN}{SPLIT_BEGIN}{SPLIT_END}"],
+)
+def test_broken_split_markers_raise(text):
+    with pytest.raises(ValueError, match="marker"):
+        splice_block(text, "B\n", SPLIT_BEGIN, SPLIT_END)
