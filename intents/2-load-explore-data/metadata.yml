@@ -2,14 +2,14 @@
 id: 2
 slug: load-explore-data
 type: feature
-status: in-review
+status: done
 title: Step 1: load and explore MovieLens 100K
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 2 and 3"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes to 2"
 plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 2" (auto_authorized 2026-11-27); plan revised after §1 merged
 live_checked: 2026-11-27 by-agent    # owner: "live checked"
-merged:
+merged: bf85556    # 2026-11-27, merged by Claude on the owner's explicit request in chat
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-27 by-agent    # owner: "a /auto 2"
 auto_round: 2
