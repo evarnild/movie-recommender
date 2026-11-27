@@ -36,11 +36,10 @@ is built.
   `train` has a row for that user and item.
 - **B3.** `top_k_masked(scores, seen, candidate, k)` (in `ranking.py`) takes a
   `(U, n_items)` score array, a `(U, n_items)` boolean `seen` array for the same
-  users, a `(n_items,)` boolean `candidate` array, and returns a `(U, k)`
-  integer array (or fewer columns when fewer than `k` items remain for every
-  user is not required: see below) of item indices, best first. For each row
-  an item is **eligible** when `candidate[item]` is true and `seen[row, item]`
-  is false; the row holds the `k` eligible items with the highest scores, ties
+  users, a `(n_items,)` boolean `candidate` array, and returns, per row, the
+  item indices best first. For each row an item is **eligible** when
+  `candidate[item]` is true and `seen[row, item]` is false; the row holds the
+  `k` eligible items with the highest scores, ties
   broken by the lower item index. A row with fewer than `k` eligible items is
   returned as a list of that length: the function returns
   `list[list[int]]`, not a rectangular array.
