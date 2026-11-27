@@ -10,7 +10,7 @@ spec_accepted: 2026-11-27 by-agent    # owner: "yes to 2"
 plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 2" (auto_authorized 2026-11-27)
 live_checked:
 merged:
-konmari:
+konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-27 by-agent    # owner: "/auto 2"
 auto_round:
 auto_stopped: blocked by 1
