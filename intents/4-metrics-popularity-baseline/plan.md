@@ -208,3 +208,45 @@ Network and model calls: none.
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-11-27 — implementation (all six subtasks)
+
+- Commits: per-list metrics (+ NDCG hand-value fix), popularity baseline,
+  aggregates and results Markdown, `explore --baseline`, real-data tests and
+  `notes/results.md` (hashes in `git log feat/4-metrics-popularity-baseline`).
+- Shipped: `metrics.py`, `baseline.py`, `explore --baseline` (mutually
+  exclusive with `--split`; shared `split_and_val` helper plus
+  `baseline_block`), README line, `notes/results.md` with the generated block
+  and a paragraph quoting only block numbers.
+- Tests: 181 passed with `MOVIELENS_DIR` set (needs_data tests ran); without
+  data the 11 needs_data tests skip.
+- Divergences: subtask 3 (baseline) was committed before subtask 2
+  (aggregates) because `top_decile_items` reuses `popularity_ranking`, so
+  `metrics` imports `baseline` (pure to pure). `stats.summarize` is not
+  changed: its decile agrees by definition (stable argsort, integer ceil);
+  AC11 pins 169 items. `K = 10` is a constant in `explore.py`.
+
+### 2026-11-27 — round 1 rework (review.md findings)
+
+- Commit: `§4: rework r1: pin baseline_block wiring, tie order, decile agreement` (see `git log`).
+- `test_explore.py` baseline fixture is now 30 items, 20 users, unequal
+  counts, mixed genres, an item that is most rated overall but not in train;
+  `test_baseline.py` gains a 20-item tie-order test; `test_stats.py` pins
+  `summarize.top_decile_share` against `top_decile_items`; the render test
+  uses an `EvalSet.users` length different from `n_users`; one-line comment on
+  `popularity_share`.
+- Tests without data: 172 passed, 11 skipped. Mutants E3, E4, E6, E10, E11
+  (fail in `test_baseline_prints_baseline_block` and the write tests), B3
+  (`test_ranking_tie_order_with_many_items`) and M31
+  (`test_render_results_markdown_exact`) each now fail without MOVIELENS_DIR.
+
+### 2026-11-27 — round 2 rework (review.md findings)
+
+- Commit: `§4: rework r2: catalogue of 31 items in the baseline fixture` (see `git log`).
+- The `baseline_block` fixture has 31 items (30 and 31 unrated), so the
+  whole-catalogue decile (4 items) differs from 30 or fewer (3). Two comments
+  in `test_baseline.py` corrected (12 unrated items; quicksort does not keep
+  ties in index order). No source change.
+- Tests without data: 172 passed, 11 skipped. Mutants X7, X8, X5, and again
+  E3, E4, E6, E10, E11, each fail in `test_baseline_prints_baseline_block`
+  (and the write tests) without MOVIELENS_DIR.

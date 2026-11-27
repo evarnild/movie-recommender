@@ -100,3 +100,15 @@ def test_render_markdown_exact():
         "| 4 | 34,174 | 34.2% |\n"
         "| 5 | 21,201 | 21.2% |\n"
     )
+
+
+def test_decile_share_agrees_with_top_decile_items():
+    from movie_recommender.metrics import top_decile_items
+
+    # 12 items with distinct counts (item i has i + 1 ratings), so no tie hides a mismatch.
+    rows = [(u, item, 3) for item in range(12) for u in range(item + 1)]
+    dataset = _dataset(rows, n_users=12, n_items=12)
+    head = top_decile_items(dataset.ratings, 12)
+    held = dataset.ratings["item_idx"].isin(head).sum() / len(dataset.ratings)
+    assert len(head) == 2
+    assert summarize(dataset).top_decile_share == pytest.approx(held)

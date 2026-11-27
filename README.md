@@ -18,6 +18,7 @@ npm run check:intent  # does this branch match its intent?
 npm run queue         # every intent by status, generated from metadata.yml
 uv run python -m movie_recommender.explore --write notes/data.md   # data summary into notes/data.md
 uv run python -m movie_recommender.explore --split --write notes/split.md   # time split and cold-start counts into notes/split.md
+uv run python -m movie_recommender.explore --baseline --write notes/results.md   # popularity baseline on validation into notes/results.md
 ```
 
 The kit needs Node ≥ 22; the Python side needs `uv`.
