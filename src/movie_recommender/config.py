@@ -1,0 +1,12 @@
+import os
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def data_dir() -> Path:
+    """Return the MovieLens 100K directory. Does no I/O."""
+    override = os.environ.get("MOVIELENS_DIR")
+    if override:
+        return Path(override)
+    return _REPO_ROOT / "data" / "ml-100k"

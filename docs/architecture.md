@@ -12,20 +12,33 @@ Each principle says how it is checked:
 - **Judged**: review pass 10 reads the plan's "Where this goes" section and
   the diff against it.
 
-The stack is §1's decision, so principles 1 and 2 are placeholders until
-then. §1 names the layers, says which import rules enforce them (a lint rule,
-or a test that proves each rule fires), and narrows `BUDGETED` and
-`BUDGET_EXCLUDE` in `scripts/size-budget-lib.mjs` (principle 8). Add, renumber
-or drop principles as the project needs; reviews cite them by number.
+The stack is Python (`uv`, `ruff`, `pytest`; §1). Principles 1 and 2 are
+enforced by `tests/test_architecture.py`, which reads each module's imports
+with `ast` (no execution) through `tests/architecture_check.py`; one test per
+rule feeds it a violating snippet and sees it fail. Add, renumber or drop
+principles as the project needs; reviews cite them by number.
 
 ## Layers and dependencies
 
-1. **The core stays pure.** <§1: the folders holding the domain logic, and
-   what they never import (frameworks, I/O, UI, model SDKs).> *Judged* until
-   an import rule enforces it.
-2. **Dependencies point one way.** <§1: the layers in order, for example
-   `ui` → `app` → `domain`, never back up; skipping a layer downwards is
-   allowed.> *Judged* until an import rule enforces it.
+1. **The core stays pure.** The pure core (`split`, `metrics`, `baseline`,
+   `rerank`, `model`, under `src/movie_recommender/`) takes arrays, tensors
+   and dataframes and returns the same. It never imports `os`, `pathlib`,
+   `shutil`, `requests`, `urllib`, `sentence_transformers` or
+   `huggingface_hub`, never calls `torch.save` or `torch.load`, and never
+   imports `data`, `train` or `coldstart`. *Enforced* by
+   `tests/test_architecture.py`.
+2. **Dependencies point one way.** Three layers, bottom up, and a module
+   imports only from layers below it (the pure core may also import its own
+   layer). *Enforced* by `tests/test_architecture.py`.
+
+   Modules (layer config): `config`
+   Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`
+   Modules (layer io): `data`, `train`, `coldstart`
+
+   `config` holds paths only and imports nothing from the project. The I/O
+   and orchestration layer reads dataset files (`data`), sets seeds and writes
+   checkpoints (`train`) and downloads an embedding model (`coldstart`). A
+   module that exists but is missing from this list fails the test.
 
 ## Where logic lives
 

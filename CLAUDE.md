@@ -7,18 +7,21 @@ code in this repository.
 
 movie-recommender: a small PyTorch recommender on MovieLens 100K, built as a
 learning project for an interview. Python, managed with `uv`
-(`src/movie_recommender/`, `tests/`). **Read `docs/tutor-brief.md` and
-`PROGRESS.md` at the start of every session**: Eric types the code himself
-and the tutor brief sets the working rules for it. The implementer agents
-below run only when Eric asks for them.
+(`src/movie_recommender/`, `tests/`). `docs/tutor-brief.md` is a source of
+requirements (the step list and checkpoints), not a working rule: agents write
+the code through the intents below. `PROGRESS.md` is the one-line status,
+kept by the coordinator at each merge.
 
-The SDLC kit (Node scripts, `intents/`) sits beside the Python project. §1
-still decides how `verify` covers the Python side (pytest, lint).
+The SDLC kit (Node scripts, `intents/`) sits beside the Python project;
+`verify` covers both (kit tests, ruff, pytest).
 
 ## Commands
 
 ```
-npm run verify        # THE check before a change is done (today: the kit's own tests)
+npm run verify        # THE check before a change is done: kit tests, then ruff, then pytest
+npm run lint:py       # uv run ruff check src tests
+npm run test:py       # uv run pytest (needs_data tests skip when MovieLens is absent)
+npm run setup:worktree # uv sync (spawn runs it in a fresh worktree)
 npm run check:intent  # does this branch's change match its intent? (intents/README.md)
 npm run size:baseline  # measure the size budget; --write rewrites scripts/size-baseline.json (a shrinking change runs it)
 npm run sdlc:scan     # the evidence behind docs/sdlc-grid.md
@@ -29,9 +32,9 @@ npm run deliver -- <id>  # merge a reviewed intent, bookkeep, push, remove workt
 npm run test:kit      # node --test over scripts/*.test.mjs
 ```
 
-The kit needs Node ≥ 22 and nothing else: no `npm install`. §1 extends
-`verify` with the product's build, lint and tests, whatever the stack is.
-Keep it **one** command.
+The kit needs Node ≥ 22 and nothing else: no `npm install`. The Python side
+needs `uv` (`npm run setup:worktree` runs `uv sync`). `verify` stays **one**
+command and stops at the first failure.
 
 ## How work flows
 
@@ -136,30 +139,36 @@ npm run sessions -- --log 30    # the raw event tail
   once. Merges and reviews are serial, so more sessions mostly add rebases.
 - Spawned worktrees live outside the repo on purpose, so the project's
   tools never pick up a nested checkout. Each worktree installs its own
-  dependencies: §1 defines `npm run setup:worktree` (for example `npm ci` or
-  `uv sync`) once the stack has any, and spawn runs it.
+  dependencies: `npm run setup:worktree` runs `uv sync`, and spawn runs it.
 
 ## Architecture
 
 The principles, how each is checked and the recorded exceptions are in
 `docs/architecture.md`; this section is the module map.
 
-None yet. §1 writes this section: the modules, the boundary between pure,
-tested logic and I/O (model calls, channels, storage), and the conventions
-worth knowing before editing. When it does, it also:
+Python package `src/movie_recommender/`, three layers, dependencies pointing
+down only (`tests/test_architecture.py` enforces it from the imports):
 
-- narrows `CORE_CODE` in `scripts/intent-check-lib.mjs` to the modules whose
-  mistakes cost most;
-- fills in `docs/architecture.md` (layers, boundaries and how each
-  principle is enforced), narrows `BUDGETED` and `BUDGET_EXCLUDE` in
-  `scripts/size-budget-lib.mjs` to the stack's source files, and runs
-  `npm run size:baseline -- --write`;
-- names the runtime paths that owe a live check (`REVIEW-POLICY.md` →
-  "Live checks", rule 1);
-- names the paths behind the Reviewed tier's "by meaning" list (prompts,
-  user-facing output, credentials, personal data);
-- defines `npm run setup:worktree` if a fresh worktree needs dependencies
-  installed before `npm run verify` can pass.
+1. `config`: paths only. `data_dir()` returns `MOVIELENS_DIR` if set, else
+   `<repo>/data/ml-100k`; it does no I/O. No other module hard-codes a path.
+2. **Pure core**: `split`, `metrics`, `baseline`, `rerank`, `model`. Arrays,
+   tensors and dataframes in, the same out. They never import `os`,
+   `pathlib`, `shutil`, `requests`, `urllib`, `sentence_transformers`,
+   `huggingface_hub`, never call `torch.save` or `torch.load`, and never import
+   `data`, `train` or `coldstart`.
+3. **I/O and orchestration**: `data` (reads the dataset files), `train`
+   (seeds, loops, checkpoints), `coldstart` (downloads an embedding model).
+
+Conventions: seeds are set in `train`, never in the pure core. Tests never
+read real data; a test that needs it carries `@pytest.mark.needs_data` and is
+skipped, with the reason "MovieLens 100K not found", when `u.data` is absent
+(a spawned worktree has no `data/`: point `MOVIELENS_DIR` at the main
+checkout's copy). Ruff (`E,F,I,B,UP`, line length 100) has no suppressions.
+`CORE_CODE` (`scripts/intent-check-lib.mjs`) is every module of the package
+except `__init__.py`, and the size budget covers the same files.
+Runtime paths that owe a live check are named in `REVIEW-POLICY.md` (`train`,
+`coldstart`, any `main()` entry point). The layers and their reasons are in
+`docs/architecture.md`.
 
 ## Conventions that already apply
 

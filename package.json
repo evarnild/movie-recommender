@@ -14,6 +14,9 @@
     "spawn": "node scripts/spawn-intent.mjs",
     "sessions": "node scripts/sessions.mjs",
     "deliver": "node scripts/deliver.mjs",
-    "verify": "npm run test:kit"
+    "lint:py": "uv run ruff check src tests",
+    "test:py": "uv run pytest",
+    "setup:worktree": "uv sync",
+    "verify": "npm run test:kit && npm run lint:py && npm run test:py"
   }
 }

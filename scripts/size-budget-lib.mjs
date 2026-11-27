@@ -21,13 +21,12 @@ export function countLines(text) {
 
 const norm = (p) => p.replace(/\\/g, '/');
 
-// Which files the budget covers. Stack-neutral until §1 chooses the stack:
-// §1 narrows BUDGETED to the stack's source files and adds generated or
-// vendored files to BUDGET_EXCLUDE (as it narrows CORE_CODE in
-// intent-check-lib.mjs), and says so in docs/architecture.md.
+// Which files the budget covers: the product's Python modules (§1; see
+// docs/architecture.md principle 8). CORE_CODE in intent-check-lib.mjs is
+// narrowed the same way.
 
 /** Hand-written source files, by folder and extension. */
-export const BUDGETED = [/^(src|scripts|server|tools|lib|app)\/.+\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|cs|rb|php|swift)$/];
+export const BUDGETED = [/^src\/movie_recommender\/.+\.py$/];
 
 /** Tests (any common naming), generated and vendored files. */
 export const BUDGET_EXCLUDE = [

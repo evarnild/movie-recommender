@@ -188,9 +188,9 @@ describe('check:intent and blocked_by, end to end', { timeout: 60_000 }, () => {
 // base, reads plan.md, and joins the failures into its errors and routes. The
 // rules themselves are unit-tested in size-budget-lib.test.mjs.
 describe('check:intent and the size budget, end to end', { timeout: 120_000 }, () => {
-  const BIG = 'scripts/big.mjs';
+  const BIG = 'src/movie_recommender/big.py';
   const lines = (n) => '// line\n'.repeat(n);
-  const plan = (budget = '') => `# §9 plan\n\n## Where this goes\n- everything in scripts/big.mjs\n${budget}\n## Phases\n- one\n`;
+  const plan = (budget = '') => `# §9 plan\n\n## Where this goes\n- everything in src/movie_recommender/big.py\n${budget}\n## Phases\n- one\n`;
   const baseline = (n) => `${JSON.stringify({ [BIG]: n }, null, 2)}\n`;
   let box;
   let r; // the sandbox repository
@@ -201,7 +201,7 @@ describe('check:intent and the size budget, end to end', { timeout: 120_000 }, (
     writeFileSync(join(r, rel), text);
   };
 
-  /** main has big.mjs at 520 lines and a baseline saying so (or no baseline at all). */
+  /** main has big.py at 520 lines and a baseline saying so (or no baseline at all). */
   const newRepo = (withBaseline) => {
     box = mkdtempSync(join(tmpdir(), 'h61-budget-'));
     r = join(box, 'repo');
@@ -215,7 +215,7 @@ describe('check:intent and the size budget, end to end', { timeout: 120_000 }, (
     sh('commit', '-q', '-m', 'init');
   };
 
-  /** A feature branch 96 that grows big.mjs to `size`, with the given baseline text and plan budget line. */
+  /** A feature branch 96 that grows big.py to `size`, with the given baseline text and plan budget line. */
   const featureBranch = ({ size, ceiling, budget }) => {
     sh('checkout', '-q', '-b', 'feat/96-grow');
     put('intents/96-grow/intent.md', '# §96\n');
@@ -227,6 +227,7 @@ describe('check:intent and the size budget, end to end', { timeout: 120_000 }, (
     );
     put('intents/96-grow/review.md', 'verdict: attest\ntier: attested\nlive-check: not-needed\n');
     put(BIG, lines(size));
+    put('tests/test_big.py', lines(2)); // core code needs a test change (CORE_CODE)
     if (ceiling !== undefined) put('scripts/size-baseline.json', baseline(ceiling));
     sh('add', '.');
     sh('commit', '-q', '-m', '§96 grow');
@@ -241,15 +242,15 @@ describe('check:intent and the size budget, end to end', { timeout: 120_000 }, (
     featureBranch({ size: 540 });
     const byBranch = run('feat/96-grow');
     expect(byBranch.status, byBranch.stdout + byBranch.stderr).toBe(1);
-    expect(byBranch.stdout).toMatch(/Size budget: scripts\/big\.mjs has 540 lines, over its ceiling of 520/);
+    expect(byBranch.stdout).toMatch(/Size budget: src\/movie_recommender\/big\.py has 540 lines, over its ceiling of 520/);
     const byTree = run();
     expect(byTree.status, byTree.stdout + byTree.stderr).toBe(1);
-    expect(byTree.stdout).toMatch(/Size budget: scripts\/big\.mjs has 540 lines, over its ceiling of 520/);
+    expect(byTree.stdout).toMatch(/Size budget: src\/movie_recommender\/big\.py has 540 lines, over its ceiling of 520/);
   });
 
   it('passes the same growth when the ceiling is raised with a budget: line under "Where this goes"', () => {
     newRepo(true);
-    featureBranch({ size: 540, ceiling: 540, budget: '- budget: scripts/big.mjs +20: the check grew\n' });
+    featureBranch({ size: 540, ceiling: 540, budget: '- budget: src/movie_recommender/big.py +20: the check grew\n' });
     expect(run('feat/96-grow').status).toBe(0);
     expect(run().status).toBe(0);
   });
@@ -259,9 +260,9 @@ describe('check:intent and the size budget, end to end', { timeout: 120_000 }, (
     featureBranch({ size: 540, ceiling: 540 });
     const none = run('feat/96-grow');
     expect(none.status, none.stdout).toBe(1);
-    expect(none.stdout).toMatch(/without a matching "budget: scripts\/big\.mjs \+20/);
+    expect(none.stdout).toMatch(/without a matching "budget: src\/movie_recommender\/big\.py \+20/);
     expect(run().status).toBe(1);
-    put('intents/96-grow/plan.md', `${plan()}\n- budget: scripts/big.mjs +20: wrong section\n`);
+    put('intents/96-grow/plan.md', `${plan()}\n- budget: src/movie_recommender/big.py +20: wrong section\n`);
     sh('commit', '-q', '-am', 'budget line in the wrong section');
     expect(run('feat/96-grow').status).toBe(1);
   });
@@ -293,7 +294,7 @@ describe('check:intent and the size budget, end to end', { timeout: 120_000 }, (
 
   it('checks a baseline the branch creates (the merge base has none), skipping only the growth rules', () => {
     newRepo(false);
-    featureBranch({ size: 540, ceiling: 520 }); // creates the baseline, but big.mjs is already over it
+    featureBranch({ size: 540, ceiling: 520 }); // creates the baseline, but big.py is already over it
     const over = run('feat/96-grow');
     expect(over.status, over.stdout).toBe(1);
     expect(over.stdout).toMatch(/has 540 lines, over its ceiling of 520/);
@@ -307,9 +308,9 @@ describe('check:intent and the size budget, end to end', { timeout: 120_000 }, (
   it('measures a budgeted file that is only untracked in working-tree mode', () => {
     newRepo(true);
     featureBranch({ size: 520, ceiling: 520 });
-    put('scripts/fresh.mjs', lines(530)); // new, over the limit, in no baseline
+    put('src/movie_recommender/fresh.py', lines(530)); // new, over the limit, in no baseline
     const r2 = run();
     expect(r2.status, r2.stdout).toBe(1);
-    expect(r2.stdout).toMatch(/scripts\/fresh\.mjs has 530 lines, over 500, and is not in scripts\/size-baseline\.json/);
+    expect(r2.stdout).toMatch(/src\/movie_recommender\/fresh\.py has 530 lines, over 500, and is not in scripts\/size-baseline\.json/);
   });
 });
