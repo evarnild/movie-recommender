@@ -1,14 +1,21 @@
 from math import log2
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from movie_recommender.metrics import (
+    Metrics,
+    evaluate,
     intra_list_diversity,
     ndcg_at_k,
     popularity_share,
     recall_at_k,
+    relevant_by_user,
+    render_results_markdown,
+    top_decile_items,
 )
+from movie_recommender.split import EvalSet
 
 # AC1: recall divides by |relevant|, counts hits in the first k only.
 
@@ -145,3 +152,132 @@ def test_share_empty_list_is_zero():
 
 def test_share_short_list_divides_by_its_length():
     assert popularity_share([1, 9], {1}, 10) == 0.5
+
+
+# AC5: evaluate on 3 users, k = 3, a 10-item catalogue (items 6-9 are never
+# recommended), genres from GENRES2, popular = {0, 3}. Hand values:
+#   recall    (2/4 + 1 + 0) / 3                          = 0.5
+#   ndcg      (0.703918 + 1/log2(3) + 0) / 3             = 0.444949
+#   coverage  {0,1,2,3,4,5} / 10                         = 0.6
+#   diversity (7/9 + 1 + 5/9) / 3                        = 7/9
+#   popularity (1/3 + 1/2 + 1/3) / 3                     = 7/18
+GENRES2 = np.zeros((10, 4), dtype=np.uint8)
+GENRES2[0, [0, 1]] = 1
+GENRES2[1, [0, 2]] = 1
+GENRES2[2, [2, 3]] = 1
+GENRES2[4, 1] = 1
+GENRES2[5, 0] = 1
+
+RECS = {0: [0, 1, 2], 1: [3, 4], 2: [5, 0, 1]}
+RELEVANT = {0: {0, 2, 5, 6}, 1: {4}, 2: {7, 8}}
+POPULAR = {0, 3}
+
+
+@pytest.fixture
+def metrics():
+    return evaluate(RECS, RELEVANT, GENRES2, POPULAR, 10, 3)
+
+
+def test_evaluate_recall(metrics):
+    assert metrics.recall == pytest.approx(0.5)
+
+
+def test_evaluate_ndcg(metrics):
+    assert metrics.ndcg == pytest.approx((0.703918 + 1 / log2(3)) / 3, abs=1e-6)
+
+
+def test_evaluate_coverage_uses_catalogue_size(metrics):
+    assert metrics.coverage == pytest.approx(0.6)
+
+
+def test_evaluate_diversity(metrics):
+    assert metrics.diversity == pytest.approx(7 / 9)
+
+
+def test_evaluate_popularity(metrics):
+    assert metrics.popularity == pytest.approx(7 / 18)
+
+
+def test_evaluate_counts_users(metrics):
+    assert metrics.n_users == 3
+
+
+def test_evaluate_coverage_counts_only_first_k():
+    result = evaluate({0: [1, 2, 3, 4]}, {0: {1}}, GENRES2, POPULAR, 10, 2)
+    assert result.coverage == pytest.approx(0.2)
+
+
+def test_evaluate_user_missing_from_relevant_raises():
+    with pytest.raises(ValueError, match="relevant"):
+        evaluate({0: [1], 5: [2]}, {0: {1}}, GENRES2, POPULAR, 10, 3)
+
+
+def test_evaluate_empty_set_raises():
+    with pytest.raises(ValueError, match="empty"):
+        evaluate({}, RELEVANT, GENRES2, POPULAR, 10, 3)
+
+
+# AC6: the mapping and the top decile.
+
+
+def test_relevant_by_user_groups_plain_ints():
+    frame = pd.DataFrame({"user_idx": [4, 4, 9], "item_idx": [1, 7, 2]})
+    result = relevant_by_user(frame)
+    assert result == {4: {1, 7}, 9: {2}}
+    assert all(type(u) is int for u in result)
+    assert all(type(i) is int for items in result.values() for i in items)
+
+
+def train_frame(item_idx):
+    return pd.DataFrame({"user_idx": range(len(item_idx)), "item_idx": item_idx})
+
+
+def test_decile_of_ten_items_is_one_item():
+    assert top_decile_items(train_frame([3, 3, 5, 1]), 10) == {3}
+
+
+def test_decile_of_eleven_items_is_two_items():
+    assert top_decile_items(train_frame([3, 3, 5, 1]), 11) == {3, 1}
+
+
+def test_decile_tie_goes_to_lower_index():
+    assert top_decile_items(train_frame([7, 2, 7, 2]), 10) == {2}
+
+
+def test_decile_counts_only_the_frame_given():
+    train = train_frame([4, 4, 6])
+    with_val = train_frame([4, 4, 6, 6, 6])
+    assert top_decile_items(train, 10) == {4}
+    assert top_decile_items(with_val, 10) == {6}
+
+
+def test_decile_returns_plain_ints():
+    assert all(type(i) is int for i in top_decile_items(train_frame([3]), 10))
+
+
+# AC9: the Markdown block, exact string.
+
+
+def test_render_results_markdown_exact():
+    eval_set = EvalSet(
+        relevant=pd.DataFrame({"user_idx": [], "item_idx": []}),
+        users=np.arange(1234),
+        n_ratings=0,
+        n_users_in_period=0,
+        n_items_in_period=0,
+        n_users_cold=12,
+        n_items_cold=0,
+        n_ratings_cold=0,
+        n_relevant_raw=0,
+        n_relevant_dropped=0,
+        n_users_without_relevant=0,
+    )
+    result = Metrics(
+        recall=0.12345, ndcg=0.5, coverage=0.0123, diversity=0.7, popularity=1.0, n_users=1234
+    )
+    assert render_results_markdown(result, 10, eval_set) == (
+        "| Model | Recall@10 | NDCG@10 | Coverage | Diversity | Popularity "
+        "| Users evaluated | Users dropped (not in train) |\n"
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+        "| popularity | 0.1235 | 0.5000 | 0.0123 | 0.7000 | 1.0000 | 1,234 | 12 |\n"
+    )
