@@ -17,11 +17,17 @@ bullet of the intent and B1–B13 of the spec.
 
 ## Risks
 
-- **Built on an unmerged base.** §1 (`blocked_by`) must be merged first:
-  this plan relies on `config.data_dir()`, `needs_data`, `tests/architecture_check.py`,
-  the `pytester` plugin and the layer table. **Re-verify every `path:line`
-  below on `main` after §1 merges, before the implementer starts.** If §1's
-  review changes any of them, revise this plan first.
+- **§1's `tests/test_data_paths.py` pins the old loader API.** It calls
+  `load_ratings()` and `load_items()` with no argument and asserts they read
+  `MOVIELENS_DIR`. §2's B4 gives the loaders an explicit path, so that test
+  breaks by design. Replace it in the same commit as the loader change with an
+  equivalent for the new API: `load_dataset()` with `MOVIELENS_DIR` set to a
+  `tmp_path` fixture directory returns that data (same path-wiring proof for
+  `u.data`, `u.genre` and `u.item`: the round-1 mutants D1b, D2, D3 on
+  `load_dataset` must still be killed). The assertions are carried over, not
+  weakened; say so in Progress.
+- **§1 merged (re-read 2026-11-27 on `main` at `c205da0`):** the §1 items
+  below were re-read there and replace the earlier branch citations.
 - **The layer checker walks every import node**, including those under
   `if TYPE_CHECKING:`. A `stats.py` that imports `data` for an annotation
   would fail it. Use a structural `typing.Protocol` in `stats.py` instead
@@ -45,37 +51,42 @@ bullet of the intent and B1–B13 of the spec.
 
 ## Verified against the codebase
 
-Re-read on `main` at `525300a` (§1 is **not** on `main`; its items below
-are read on branch `feat/1-scaffold-python-project` at `11e9c89` and must be
-re-read after the merge):
+Re-read on `main` at `c205da0` (§1 merged as `698578b`; this section was
+refreshed after the merge, replacing the earlier readings on the unmerged
+branch):
 
-- `src/movie_recommender/data.py:5-11,13-25,27-30,32-37` (`main`) —
-  `load_ratings` (absolute path, `names=[user_id,item_id,rating,timestamp]`),
-  `load_items` (reads `u.genre` for the 19 names, `usecols` of 22 columns,
-  `encoding="latin-1"`), `load_data()` returning `(ratings, items)`,
-  `main()`. Imports `Series` unused. §1 rewrites the paths to
-  `data_dir()` and drops `Series`; the loading logic here is what §2 reshapes.
+- `src/movie_recommender/data.py:7-14,17-31,34-37,40-` — `load_ratings()`
+  (reads `data_dir() / "u.data"`, `names=[user_id,item_id,rating,timestamp]`),
+  `load_items()` (reads `u.genre` for the 19 names and `u.item` with `usecols`
+  of 22 columns and `encoding="latin-1"`), `load_data()` returning
+  `(ratings, items)`, and a `main()` at line 40. Imports `data_dir` from
+  `config` (line 4). This is what §2 reshapes.
+- `tests/test_data_paths.py` (§1) — `test_loaders_read_from_data_dir` calls
+  `load_ratings()` and `load_items()` without arguments (see Risks).
 - `src/movie_recommender/__init__.py` (`main`) — a `main()` greeting; the
   console script `movie-recommender = "movie_recommender:main"` in
   `pyproject.toml`. Untouched.
 - `data/ml-100k/u.genre` — 19 lines `name|id` (`unknown|0` … `Western|18`);
   `u.item` — 1,682 lines, 24 `|` fields; `u.data` — 4 tab fields; all read
   with shell tools on `main`'s checkout.
-- Branch `11e9c89`, `src/movie_recommender/config.py:1-12` — `data_dir()`
-  returns `MOVIELENS_DIR` if set, else `<repo>/data/ml-100k`; imports `os`,
-  `pathlib`.
-- Branch, `tests/conftest.py:1-12` — `pytest_collection_modifyitems` skips
-  `needs_data` items when `data_dir()/"u.data"` is not a file, reason
-  `"MovieLens 100K not found"`.
-- Branch, `tests/architecture_check.py:11-25` — `LAYERS` = `config`,
+- `src/movie_recommender/config.py:1-12` — `data_dir()` returns
+  `MOVIELENS_DIR` if set, else `<repo>/data/ml-100k`; imports `os`, `pathlib`.
+- `tests/conftest.py:1-25` — `pytest_collection_modifyitems` skips
+  `needs_data` items (found by `get_closest_marker`) when
+  `data_dir()/"u.data"` is not a file, reason `"MovieLens 100K not found"`,
+  plus the guard that fails loudly if the hook skips anything else.
+- `tests/architecture_check.py` (top of file) — `LAYERS` = `config`,
   `pure` (`split, metrics, baseline, rerank, model`), `io` (`data, train,
   coldstart`); `ALLOWED_PROJECT` pure → `{config, pure}`, io → `{config, pure}`;
   `FORBIDDEN_EXTERNAL` includes `os`, `pathlib`; a module missing from the
   table fails (`"not in the layer table"`).
-- Branch, `docs/architecture.md:34-36` — the three `Modules (layer …)` lines
-  the doc/checker consistency test parses.
-- Branch, `pyproject.toml` — ruff `E,F,I,B,UP`, line length 100; pytest
+- `docs/architecture.md:34-36` — the three `Modules (layer …)` lines the
+  doc/checker consistency test parses.
+- `pyproject.toml` — ruff `E,F,I,B,UP`, line length 100; pytest
   `testpaths = ["tests"]`, `addopts = "-p pytester"`, marker `needs_data`.
+- `tests/` today: `architecture_check.py`, `conftest.py`,
+  `test_architecture.py`, `test_config.py`, `test_conftest_skip.py`,
+  `test_data_paths.py`, `test_data_present.py`.
 - `pandas` 3.x, `numpy` 2.x per `uv.lock` (declared in `pyproject.toml`).
   No new dependency.
 
@@ -84,7 +95,8 @@ re-read after the merge):
 - **Modules touched:** `src/movie_recommender/data.py` (rewritten: loaders,
   `Dataset`, `build_dataset`, `load_dataset`; its own `main()` removed),
   `tests/architecture_check.py` and `docs/architecture.md` (add `stats` to
-  pure, `explore` to io — principle 12).
+  pure, `explore` to io — principle 12), `tests/test_data_paths.py`
+  (re-pointed at `load_dataset`).
 - **New modules:**
   - `src/movie_recommender/stats.py` — pure core: dataset summary and its
     Markdown rendering.
@@ -115,7 +127,9 @@ Each ends with `npm run verify` green and a commit `§2: <what>`.
    `ValueError` for an unparsable release date.
 3. **`Dataset` and `build_dataset`** (B5–B9): tests first (AC3, AC4, AC5,
    AC6, the original-id round trip), then the implementation; `load_dataset`
-   combining them (AC7); remove `load_data` and `main()` from `data.py`.
+   combining them (AC7); remove `load_data` and `main()` from `data.py`;
+   replace `tests/test_data_paths.py::test_loaders_read_from_data_dir` with
+   its `load_dataset()` equivalent (Risks), in the same commit.
 4. **`stats.py`** (B10, B11): tests first (`test_stats.py`: AC8, AC9), then
    `DataSummary`, `summarize`, `render_markdown`, with the I1 and I2 code
    comments. `summarize` accepts a `Protocol` with `ratings`, `n_users`,
