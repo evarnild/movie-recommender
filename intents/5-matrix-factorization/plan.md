@@ -289,3 +289,32 @@ block, so the parameter would be unused. Mutants run (each failed a test):
 dropping the item bias, dropping the mean, `<=` for the early-stopping tie,
 `weights_only=False`, the validation mean as `global_mean`, unweighted epoch
 loss, no `eval()`, `io` allowed to import `entry`, `--train` fed the test frame.
+
+### 2026-11-27: round 1 rework (implementer)
+
+Commit: `§5: rework r1: tests for review findings, notes and CLAUDE.md wording`
+(see `git log`). Findings 1-11 of `review.md` fixed, tests first where a test
+was the fix: the layer checker now reports a project import whose target is
+not in the layer table (`explore -> mystery`, `from .mystery import x`), and
+`explore -> explore` is a tested violation; a test runs `--train` with no
+keyword arguments and checks the default `TrainConfig()` and
+`checkpoint_dir() / "mf.pt"`; the empty-train test matches "train has no
+rows"; a test pins `val_rmse` to the root of the MSE; a test spies on
+`DataLoader` and `AdamW` (shuffle, num_workers, generator seed 7, lr,
+weight_decay 0.03); the item-embedding init std/mean is asserted; the `mf`
+markers are asserted; the results paragraph no longer says "patience 3";
+CLAUDE.md names `checkpoint_dir()`, the `stats` table and the entry layer's
+only member; `render_mf_markdown` has the comment on its signature.
+The `_warm_rows` duplication and the `mf` block were not touched.
+
+Tests: 221 passed, 15 skipped without data. Mutants (full `uv run pytest -q`
+without `MOVIELENS_DIR`, restored by copy), each now fails: A6 (entry may
+import entry): `test_violations_are_caught[explore-...import explore]`; T9
+(`if False`): `test_empty_train_raises`; T13 (`weight_decay=0.0`), T14
+(`Adam`), T16 (`shuffle=False`), T17 (no generator), T18 (generator seed 0):
+`test_loader_and_optimiser_are_built_as_specified`; T24 (no `sqrt`):
+`test_val_rmse_is_the_root_of_the_mean_squared_error`; E2 (`model.pt`) and E3
+(`max_epochs=1`): `test_train_defaults_are_the_default_config_and_checkpoint_path`;
+E6 (`mf:start`): `test_mf_markers_are_the_documented_ones`; M2b (item std
+0.2): `test_widths_and_init`; the restored `target_layer is not None` skip:
+both `mystery` cases of `test_violations_are_caught`.
