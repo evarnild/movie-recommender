@@ -17,13 +17,12 @@ of the intent and B1–B15 of the spec.
 
 ## Risks
 
-- **Built on an unmerged base.** §4 (`blocked_by`) is being implemented now and
-  adds `--baseline` to `explore.py`, a `<!-- baseline:begin/end -->` pair and
-  possibly a helper for the split wiring. This plan relies on the current
-  `explore.main` structure and on §4's results block in `notes/results.md`.
-  **Re-read every item below on `main` after §4 merges, before the implementer
-  starts, and revise this plan if any moved.** `--train` must join the
-  mutually exclusive mode group that §4 builds (`--split`, `--baseline`).
+- **§4 merged (re-read 2026-11-27 on `main` at `eff6cb3`).** The items below
+  were re-read there as code, replacing the earlier citations from §4's spec
+  and plan. `--train` joins the mutually exclusive mode group that `explore.main`
+  already has (`--split`, `--baseline`) and needs its own marker pair
+  (`<!-- mf:begin/end -->`); the existing modes and their tests stay green
+  **unchanged**.
 - **The entry-layer change is structural and touches Reviewed-adjacent
   files.** `tests/architecture_check.py` and `docs/architecture.md` are the
   enforcement of principles 1 and 2. Every current import must still pass and
@@ -60,48 +59,73 @@ of the intent and B1–B15 of the spec.
 
 ## Verified against the codebase
 
-Re-read on `main` at `6a69f59` (§4 **not merged**; items about §4 are cited
-from its spec and plan and must be re-read as code after the merge):
+Re-read on `main` at `eff6cb3` (§1–§4 merged):
 
-- `tests/architecture_check.py:11-26` — `LAYERS` (config / pure / io, with
-  `explore` listed under io), `ALLOWED_PROJECT` (`config`: none; `pure` and
-  `io`: `{config, pure}`) and `ALLOWED_EXCEPTIONS = {("explore", "data")}`;
-  `layer_of`; `FORBIDDEN_EXTERNAL`; `FORBIDDEN_TORCH_ATTRS = {"save",
-  "load"}`; torch alias tracking in `check_source` (`import torch as t`,
-  `from torch import save`). `torch` itself is not forbidden for the pure
-  layer, so `model.py` may import it.
-- `tests/test_architecture.py:11-79` — `test_no_absolute_paths`,
-  `test_compliant_snippets_pass`, `test_violations_are_caught` (parametrised
-  by module and source), `test_real_tree_is_compliant`, and
-  `test_doc_layer_table_matches_checker` (parses lines of the form
-  `Modules (layer X): ...`).
-- `docs/architecture.md:24-38,84-87` — principle 1's wording, principle 2
-  ("Three layers, bottom up…"), the three `Modules (layer …)` lines (`explore`
-  is listed under io), and the Recorded exceptions table with the one row
-  `explore (io) imports data (io)`.
+- `tests/architecture_check.py:8-26` — `LAYERS` (config / pure / io; the pure
+  line already lists `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`;
+  `explore` is listed under io), `ALLOWED_PROJECT` (`config`: none; `pure` and
+  `io`: `{config, pure}`), `ALLOWED_EXCEPTIONS = {("explore", "data")}` (line
+  26), `layer_of`, `FORBIDDEN_EXTERNAL`, `FORBIDDEN_TORCH_ATTRS = {"save",
+  "load"}` and the torch alias tracking in `check_source`. `torch` itself is
+  not forbidden for the pure layer, so `model.py` may import it.
+- `tests/test_architecture.py:30-34,56-60,79-` — `test_compliant_snippets_pass`
+  (line 34 asserts `explore` importing `data` is accepted through the
+  exception), `test_violations_are_caught` (line 59 lists
+  `("explore", "from movie_recommender import train\n")` as a violation, and
+  line 60 `data` importing `explore`), `test_real_tree_is_compliant`, and
+  `test_doc_layer_table_matches_checker` (parses `Modules (layer X): ...`
+  lines). **Subtask 1 changes lines 34 and 59** (the entry layer makes
+  `explore → train` legal and `explore → data` legal without an exception);
+  the assertions are carried over to the entry-layer equivalents, not
+  weakened.
+- `docs/architecture.md:28,34-36,83-87` — principle 1's list of modules the
+  pure core never imports (`data`, `train`, `coldstart` or `explore`), principle
+  2's three layers and its three `Modules (layer …)` lines (`explore` under io),
+  and the Recorded exceptions table with the one row `explore (io) imports data
+  (io)`.
+- `CLAUDE.md:154-165` — the Architecture module map (pure core list with
+  `stats`, I/O list with `explore`, and the sentence about the one recorded
+  exception).
+- `src/movie_recommender/explore.py:1-140` — markers `BEGIN/END`,
+  `SPLIT_BEGIN/END`, `BASELINE_BEGIN/END`; `K = 10`; `splice_block` and
+  `write_block` with marker parameters; `split_and_val(ratings)` returning
+  `(Split, EvalSet)`; `baseline_block(dataset)` (builds the validation
+  recommendations with `recommend_popular`, evaluates with `evaluate`, renders
+  with `render_results_markdown`); `main(argv)` with a `--write` option and a
+  mutually exclusive group `--split` / `--baseline`, the three-way `if/elif/else`
+  choosing block and markers, and **no keyword-only test injection yet**: this
+  plan adds it for `--train` (`main(argv=None, *, train_config=None,
+  checkpoint_path=None)`).
+- `src/movie_recommender/metrics.py:19-137` — `recall_at_k`, `ndcg_at_k`,
+  `intra_list_diversity`, `popularity_share`, frozen `Metrics`,
+  `relevant_by_user`, `top_decile_items`, `evaluate`, `render_results_markdown`;
+  `src/movie_recommender/baseline.py:7,17` — `popularity_ranking`,
+  `recommend_popular(train, users, k, n_items)`: the pieces §6 reuses; §5 does
+  not touch them.
 - `src/movie_recommender/config.py:1-12` — `_REPO_ROOT`, `data_dir()`; no
   `checkpoint_dir()` yet. `.gitignore:12` already has `checkpoints/`.
-- `src/movie_recommender/explore.py:15-18,21,39,46-` — markers
-  (`BEGIN/END`, `SPLIT_BEGIN/END`), `splice_block`, `write_block` with marker
-  parameters, and `main(argv)` whose `if args.split:` branch builds the split
-  and evaluation sets. **§4 adds a third mode before this plan is built.**
-- `src/movie_recommender/split.py:16-20,29` — frozen `Split` with `train`,
-  `val`, `test` frames; `time_split(ratings)`. Frames have `user_idx`,
-  `item_idx`, `rating`, `timestamp`.
-- `src/movie_recommender/data.py:21-38,144` — `Dataset` with `n_users`,
-  `n_items`, `ratings`; `load_dataset()`.
+- `src/movie_recommender/split.py:16-20,29,65-80` — frozen `Split` (`train`,
+  `val`, `test`), `time_split(ratings, train_frac=0.8, val_frac=0.1)`,
+  `RELEVANT_MIN_RATING = 4`, frozen `EvalSet` and `evaluation_set`. Frames have
+  `user_idx`, `item_idx`, `rating`, `timestamp`.
+- `src/movie_recommender/data.py:21-38,144` — `Dataset` with `ratings`,
+  `n_users`, `n_items`; `load_dataset()`.
 - `src/movie_recommender/stats.py:13-16,72` — `RATING_VALUES`, `_Rated`
   `Protocol`, `render_markdown(summary)`: the formatting style
   `render_mf_markdown` follows (thousands separators, fixed decimals).
-- `tests/conftest.py:1-25` — the `needs_data` skip hook and its guard;
-  `tests/fixtures.py` — `write_movielens`, 5 ratings (too few for splits);
-  `tests/test_explore.py` — `block` and `split_block` fixtures (the latter
-  with 20 ratings).
+- `notes/results.md` — the `baseline` block between `<!-- baseline:begin -->`
+  and `<!-- baseline:end -->` (one row: popularity, 0.0961 / 0.1117 / 0.0434 /
+  0.8271 / 1.0000, 69 users evaluated, 116 dropped) and a hand-written text
+  around it; `--train --write notes/results.md` adds the `mf` block beside it
+  without touching the baseline block.
+- `tests/conftest.py`, `tests/fixtures.py`, `tests/test_explore.py` (the `block`
+  and `split_block` fixtures, a 30-31 item `baseline_block` fixture and the
+  marker cases) — the patterns the new tests follow.
 - `pyproject.toml:14` — `"torch>=2.15.0"` is declared; `uv.lock` pins it. No
   new dependency.
 - `REVIEW-POLICY.md` live-check rule 1 names `src/movie_recommender/train.py`
-  and any `main()` entry; the Reviewed-tier "by meaning" list names
-  `train.py` (it loads checkpoints with `torch.load`).
+  and any `main()` entry; the Reviewed-tier "by meaning" list names `train.py`
+  (it loads checkpoints with `torch.load`).
 
 ## Where this goes
 
@@ -218,8 +242,8 @@ Network and model calls: none.
   tune them. If the real run misbehaves (for example no improvement over the
   baseline), the implementer reports it and stops rather than tuning on
   validation without the owner.
-- If §4's `explore.py` structure differs from this plan's reading, the
-  coordinator revises this plan before the implementer starts.
+- The §4 structure of `explore.py` was re-read on `main` (see above); no
+  further revision is expected before the implementer starts.
 
 ## Progress
 

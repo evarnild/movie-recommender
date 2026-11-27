@@ -7,13 +7,13 @@ title: Step 4: matrix factorisation in PyTorch
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 5"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
-plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 5" (auto_authorized 2026-11-27)
+plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 5" (auto_authorized 2026-11-27); plan revised after §4 merged
 live_checked:
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
-auto_authorized: 2026-11-27 by-agent    # owner: "b /auto 5"
+auto_authorized: 2026-11-27 by-agent    # owner: "/auto 5"
 auto_round:
-auto_stopped: blocked by 4
+auto_stopped:
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from
