@@ -22,7 +22,7 @@ ALLOWED_PROJECT = {
     "io": {"config", "pure"},
 }
 
-# Top-level packages that the config and pure layers never import.
+# Top-level packages that the pure layer never imports (config owns paths, io does I/O).
 FORBIDDEN_EXTERNAL = {
     "os",
     "pathlib",
