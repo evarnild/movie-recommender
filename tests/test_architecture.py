@@ -31,6 +31,7 @@ def test_compliant_snippets_pass():
     assert check_source("metrics", "import numpy as np\nfrom . import config\n") == []
     assert check_source("data", "from movie_recommender.config import data_dir\nimport os\n") == []
     assert check_source("train", "from . import metrics\nimport torch\ntorch.save(1, 'x')\n") == []
+    assert check_source("explore", "from movie_recommender.data import load_dataset\n") == []
     assert check_source("config", "import os\nfrom pathlib import Path\n") == []
 
 
@@ -55,6 +56,10 @@ def test_compliant_snippets_pass():
         ("model", "import torch\ntorch.load('m.pt')\n"),
         ("model", "import torch as t\nt.save(1, 'm.pt')\n"),
         ("model", "from torch import save\n"),
+        ("explore", "from movie_recommender import train\n"),
+        ("data", "from movie_recommender import explore\n"),
+        ("stats", "from movie_recommender.data import Dataset\n"),
+        ("stats", "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from .data import X\n"),
         ("mystery", "import numpy\n"),
     ],
 )

@@ -1,0 +1,96 @@
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from movie_recommender.stats import DataSummary, render_markdown, summarize
+
+
+def _dataset(rows, n_users, n_items):
+    ratings = pd.DataFrame(rows, columns=["user_idx", "item_idx", "rating"])
+    return SimpleNamespace(ratings=ratings, n_users=n_users, n_items=n_items)
+
+
+# 4 users, 5 items, 8 ratings. Item 0 and item 1 tie at 3 ratings; item 4 has none.
+SMALL = _dataset(
+    [(0, 0, 5), (1, 0, 4), (2, 0, 4), (0, 1, 3), (1, 1, 1), (3, 1, 5), (2, 2, 2), (3, 3, 4)],
+    n_users=4,
+    n_items=5,
+)
+
+
+def test_summarize_hand_computed_counts():
+    s = summarize(SMALL)
+    assert (s.n_users, s.n_items, s.n_ratings) == (4, 5, 8)
+    assert s.sparsity == pytest.approx(0.6)
+    assert s.rating_counts == {1: 1, 2: 1, 3: 1, 4: 3, 5: 2}
+    assert s.unrated_items == 1
+
+
+def test_top_decile_one_item_of_five_with_tie_broken_by_lower_index():
+    s = summarize(SMALL)
+    assert s.top_decile_items == 1  # ceil(0.10 * 5)
+    assert s.top_decile_share == pytest.approx(3 / 8)
+
+
+def test_top_decile_size_is_ceil_not_floor():
+    # 12 items -> ceil(1.2) = 2 items. Item 0 has 5 ratings, item 1 has 3, item 2 has 2.
+    rows = [(u, 0, 5) for u in range(5)] + [(u, 1, 4) for u in range(3)]
+    rows += [(u, 2, 3) for u in range(2)]
+    s = summarize(_dataset(rows, n_users=5, n_items=12))
+    assert s.top_decile_items == 2
+    assert s.top_decile_share == pytest.approx(8 / 10)
+    assert s.unrated_items == 9
+
+
+def test_top_decile_size_exact_multiple_of_ten():
+    # 50 items -> exactly 5 items (float 0.10 * 50 must not round up to 6).
+    rows = [(0, i, 3) for i in range(50)]
+    s = summarize(_dataset(rows, n_users=1, n_items=50))
+    assert s.top_decile_items == 5
+    assert s.top_decile_share == pytest.approx(5 / 50)
+
+
+def test_top_decile_tie_picks_lower_item_idx():
+    # Items 1 and 2 tie below item 0; with 20 items the decile is 2 items, so
+    # item 0 and the lower-index tied item (1) are taken, not item 2.
+    rows = [(0, 0, 5), (1, 0, 5), (2, 0, 5), (0, 1, 4), (0, 2, 4)]
+    s = summarize(_dataset(rows, n_users=3, n_items=20))
+    assert s.top_decile_items == 2
+    assert s.top_decile_share == pytest.approx(4 / 5)
+
+
+def test_summarize_empty_ratings_raises():
+    with pytest.raises(ValueError, match="no ratings"):
+        summarize(_dataset([], n_users=0, n_items=3))
+
+
+def test_render_markdown_exact():
+    summary = DataSummary(
+        n_users=943,
+        n_items=1682,
+        n_ratings=100_000,
+        sparsity=0.93696,
+        rating_counts={1: 6110, 2: 11370, 3: 27145, 4: 34174, 5: 21201},
+        top_decile_items=169,
+        top_decile_share=0.4567,
+        unrated_items=0,
+    )
+    assert render_markdown(summary) == (
+        "| Measure | Value |\n"
+        "| --- | ---: |\n"
+        "| Users | 943 |\n"
+        "| Items | 1,682 |\n"
+        "| Ratings | 100,000 |\n"
+        "| Sparsity | 93.70% |\n"
+        "| Items with no rating | 0 |\n"
+        "| Share of ratings on the top 10% of items (169 items) | 45.7% |\n"
+        "\n"
+        "| Rating | Count | Share |\n"
+        "| ---: | ---: | ---: |\n"
+        "| 1 | 6,110 | 6.1% |\n"
+        "| 2 | 11,370 | 11.4% |\n"
+        "| 3 | 27,145 | 27.1% |\n"
+        "| 4 | 34,174 | 34.2% |\n"
+        "| 5 | 21,201 | 21.2% |\n"
+    )
