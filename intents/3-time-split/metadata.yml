@@ -7,13 +7,13 @@ title: Step 2: time-based train/validation/test split
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 2 and 3"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
-plan_approved:
+plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 3" (auto_authorized 2026-11-27)
 live_checked:
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-27 by-agent    # owner: "/auto 3"
 auto_round:
-auto_stopped:
+auto_stopped: blocked by 2
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from
