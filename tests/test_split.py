@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from movie_recommender.split import time_split
+from movie_recommender.split import RELEVANT_MIN_RATING, evaluation_set, time_split
 
 
 def make(timestamps):
@@ -106,3 +106,54 @@ def test_empty_input():
 def test_empty_period():
     with pytest.raises(ValueError, match="empty"):
         time_split(make([5] * 10))
+
+
+def rows(triples):
+    return pd.DataFrame(triples, columns=["user_idx", "item_idx", "rating"]).assign(timestamp=1)
+
+
+# Train has users {1, 2, 3} and items {10, 11, 12, 13}.
+TRAIN = rows([(3, 12, 1), (1, 10, 1), (2, 11, 1), (1, 13, 1)])
+# The period: user 4, 5 and items 14, 15, 16 are cold; shuffled on purpose.
+PERIOD = rows(
+    [
+        (4, 16, 2),
+        (2, 12, 4),
+        (1, 10, 5),
+        (5, 10, 5),
+        (1, 14, 5),
+        (3, 10, 2),
+        (1, 10, 4),
+        (4, 11, 1),
+        (2, 13, 3),
+        (5, 15, 4),
+        (1, 11, 3),
+        (2, 11, 5),
+        (4, 10, 5),
+    ]
+)
+
+
+def test_threshold_constant():
+    assert RELEVANT_MIN_RATING == 4
+
+
+def test_relevant_pairs_users_and_dtype():
+    ev = evaluation_set(PERIOD, TRAIN)
+    assert list(ev.relevant.columns) == ["user_idx", "item_idx"]
+    # rating 3 out, 4 in (boundary), duplicate (1, 10) once, cold user/item rows out.
+    assert ev.relevant.to_records(index=False).tolist() == [(1, 10), (2, 11), (2, 12)]
+    assert ev.users.tolist() == [1, 2]
+
+
+def test_counts_each_on_its_own_line():
+    ev = evaluation_set(PERIOD, TRAIN)
+    assert ev.n_ratings == 13
+    assert ev.n_users_in_period == 5
+    assert ev.n_items_in_period == 7
+    assert ev.n_users_cold == 2
+    assert ev.n_items_cold == 3
+    assert ev.n_ratings_cold == 6
+    assert ev.n_relevant_raw == 8
+    assert ev.n_relevant_dropped == 4
+    assert ev.n_users_without_relevant == 1

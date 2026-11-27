@@ -57,3 +57,59 @@ def time_split(ratings: DataFrame, train_frac: float = 0.8, val_frac: float = 0.
         if len(period) == 0:
             raise ValueError(f"the {name} period is empty (too many equal timestamps?)")
     return split
+
+
+RELEVANT_MIN_RATING = 4
+
+
+@dataclass(frozen=True)
+class EvalSet:
+    relevant: DataFrame  # columns user_idx, item_idx; sorted, no duplicates
+    users: np.ndarray  # sorted user_idx with at least one relevant row
+    n_ratings: int
+    n_users_in_period: int
+    n_items_in_period: int
+    n_users_cold: int
+    n_items_cold: int
+    n_ratings_cold: int
+    n_relevant_raw: int
+    n_relevant_dropped: int
+    n_users_without_relevant: int
+
+
+def evaluation_set(period: DataFrame, train: DataFrame) -> EvalSet:
+    """Relevant (user, item) pairs of `period` that a model trained on `train` can score.
+
+    I2: relevance is judged per period (rating >= RELEVANT_MIN_RATING); a pair
+    already in train is still relevant here, masking is a later step.
+    I3: rows whose user or item is absent from train are dropped from
+    `relevant` (and so from `users`): a model cannot score what it never saw.
+    I4: the cold counts are over all ratings in the period, not only relevant
+    ones, so they describe the data (they matter for cold start, step 7).
+    """
+    user_cold = ~period["user_idx"].isin(train["user_idx"])
+    item_cold = ~period["item_idx"].isin(train["item_idx"])
+    cold = user_cold | item_cold
+    liked = period["rating"] >= RELEVANT_MIN_RATING
+
+    relevant = (
+        period.loc[liked & ~cold, ["user_idx", "item_idx"]]
+        .drop_duplicates()
+        .sort_values(["user_idx", "item_idx"])
+        .reset_index(drop=True)
+    )
+    users = np.sort(relevant["user_idx"].unique())
+    warm_users = period.loc[~user_cold, "user_idx"].unique()
+    return EvalSet(
+        relevant=relevant,
+        users=users,
+        n_ratings=len(period),
+        n_users_in_period=int(period["user_idx"].nunique()),
+        n_items_in_period=int(period["item_idx"].nunique()),
+        n_users_cold=int(period.loc[user_cold, "user_idx"].nunique()),
+        n_items_cold=int(period.loc[item_cold, "item_idx"].nunique()),
+        n_ratings_cold=int(cold.sum()),
+        n_relevant_raw=int(liked.sum()),
+        n_relevant_dropped=int((liked & cold).sum()),
+        n_users_without_relevant=int(len(np.setdiff1d(warm_users, users))),
+    )
