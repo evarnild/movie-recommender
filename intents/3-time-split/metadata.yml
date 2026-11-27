@@ -2,7 +2,7 @@
 id: 3
 slug: time-split
 type: feature
-status: draft
+status: in-review
 title: Step 2: time-based train/validation/test split
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 2 and 3"

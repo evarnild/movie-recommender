@@ -182,3 +182,12 @@ Network and model calls: none.
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-11-27: build (all five subtasks)
+
+- Commits: bc767d4 `time_split`; (evaluation_set, then render, then explore `--split`, see `git log`); final commit adds the real-data test and `notes/split.md`.
+- Shipped: `split.py` (pure; `time_split` with exact `Fraction` cut positions, `evaluation_set`, `RELEVANT_MIN_RATING`, `render_split_markdown`), `explore --split` (`splice_block`/`write_block` take the markers as parameters, defaults unchanged, existing cases untouched), `tests/test_split.py`, `tests/test_split_real.py`, `notes/split.md`.
+- Tests: 107 passed, 6 skipped in the worktree without data; 113 passed with `MOVIELENS_DIR` set to the main checkout's data. `check:intent` and `verify` green.
+- Divergence: spec B3 and AC10 say each period holds at least its requested share. That is false for validation: when ties push the train cut later, validation shrinks (real data: 80,003 / 9,997 / 10,000). It holds for train and test, and for train + val >= 90%. `test_split_real.py` asserts those three, not val >= 10,000. The spec needs an amendment (owner's call); the code follows B2, which is unaffected.
+- The fixture for `test_explore.py` uses 20 ratings (the 5-row default fixture cannot give three non-empty periods).
+
