@@ -2,14 +2,14 @@
 id: 1
 slug: scaffold-python-project
 type: feature
-status: in-review
+status: done
 title: Finish the project scaffolding: verify, lint, architecture, layout
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 1"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
 plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 1" (auto_authorized 2026-11-27)
 live_checked: 2026-11-27 by-agent    # owner: "live checked"
-merged:
+merged: 698578b    # 2026-11-27, merged by Claude on the owner's explicit request in chat
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-27 by-agent    # owner: "a /auto 1"
 auto_round: 3
