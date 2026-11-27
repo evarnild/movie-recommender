@@ -2,14 +2,14 @@
 id: 3
 slug: time-split
 type: feature
-status: in-review
+status: done
 title: Step 2: time-based train/validation/test split
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 2 and 3"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
 plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 3" (auto_authorized 2026-11-27); plan revised after §2 merged
 live_checked: 2026-11-27 by-agent    # owner: "live checked"
-merged:
+merged: 7ee04f5    # 2026-11-27, merged by Claude on the owner's explicit request in chat
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-27 by-agent    # owner: "/auto 3"
 auto_round: 3
