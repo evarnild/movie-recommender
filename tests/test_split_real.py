@@ -23,11 +23,9 @@ def test_real_periods_sum_and_strictly_ordered(split):
 
 @pytest.mark.needs_data
 def test_real_shares_at_least_requested(split):
-    # B3 as it holds: a tie moves a cut later, so train and test keep their
-    # share, and train + val keeps 90%. Val alone can fall a few rows short of
-    # 10% when the train cut moved (spec AC10 says "each"; see plan Progress).
+    # Amended B3/AC10: train holds at least 80% and train + validation at
+    # least 90% (a tie moves a cut later); validation and test alone may be smaller.
     assert len(split.train) >= 80_000
-    assert len(split.test) >= 10_000
     assert len(split.train) + len(split.val) >= 90_000
 
 

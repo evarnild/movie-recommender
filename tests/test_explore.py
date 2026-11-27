@@ -118,3 +118,19 @@ def test_data_write_leaves_existing_split_block_alone(block, tmp_path):
 
 def test_splice_block_with_other_markers():
     assert splice_block("x\n", "B\n", "<a>", "<b>") == "x\n\n<a>\nB\n<b>\n"
+
+
+def test_split_write_replaces_block_in_file_with_only_split_markers(split_block, tmp_path):
+    target = tmp_path / "only.md"
+    target.write_text(f"{SPLIT_BEGIN}\nOLD\n{SPLIT_END}\n", encoding="utf-8")
+    main(["--split", "--write", str(target)])
+    assert target.read_text(encoding="utf-8") == f"{SPLIT_BEGIN}\n{split_block}{SPLIT_END}\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [f"{SPLIT_BEGIN}\nonly begin\n", f"{SPLIT_BEGIN}{SPLIT_BEGIN}{SPLIT_END}"],
+)
+def test_broken_split_markers_raise(text):
+    with pytest.raises(ValueError, match="marker"):
+        splice_block(text, "B\n", SPLIT_BEGIN, SPLIT_END)

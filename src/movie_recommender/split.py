@@ -21,8 +21,8 @@ class Split:
 
 
 def _cut_position(frac: Fraction, n: int) -> int:
-    # Exact rational arithmetic: float `0.7 * 10` is 7.000000000000001 and
-    # would ceil to 8.
+    # Exact rational arithmetic: float `(0.1 + 0.2) * 10` is 3.0000000000000004
+    # and would ceil to 4 instead of 3.
     return ceil(frac * n) - 1
 
 
@@ -33,7 +33,9 @@ def time_split(ratings: DataFrame, train_frac: float = 0.8, val_frac: float = 0.
     *values* (the sorted timestamp at position ceil(frac * n) - 1), with all
     ratings of one timestamp in one period. The brief's checkpoint is "<=";
     the stricter "<" makes the result independent of the order of tied rows.
-    Periods can therefore be slightly larger than requested, never smaller.
+    Train, and train plus validation, hold at least their requested share
+    (a tie moves a cut later); validation and test can be smaller than
+    requested (real data: validation 9,997 of 10,000).
     """
     if not (0 < train_frac < 1 and 0 < val_frac < 1):
         raise ValueError(f"fractions must be in (0, 1), got {train_frac} and {val_frac}")
