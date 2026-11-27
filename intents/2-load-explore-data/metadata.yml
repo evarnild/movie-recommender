@@ -2,7 +2,7 @@
 id: 2
 slug: load-explore-data
 type: feature
-status: draft
+status: in-review
 title: Step 1: load and explore MovieLens 100K
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 2 and 3"
