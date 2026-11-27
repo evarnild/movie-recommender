@@ -208,3 +208,20 @@ Network and model calls: none.
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-11-27 — implementation (all six subtasks)
+
+- Commits: per-list metrics (+ NDCG hand-value fix), popularity baseline,
+  aggregates and results Markdown, `explore --baseline`, real-data tests and
+  `notes/results.md` (hashes in `git log feat/4-metrics-popularity-baseline`).
+- Shipped: `metrics.py`, `baseline.py`, `explore --baseline` (mutually
+  exclusive with `--split`; shared `split_and_val` helper plus
+  `baseline_block`), README line, `notes/results.md` with the generated block
+  and a paragraph quoting only block numbers.
+- Tests: 181 passed with `MOVIELENS_DIR` set (needs_data tests ran); without
+  data the 11 needs_data tests skip.
+- Divergences: subtask 3 (baseline) was committed before subtask 2
+  (aggregates) because `top_decile_items` reuses `popularity_ranking`, so
+  `metrics` imports `baseline` (pure to pure). `stats.summarize` is not
+  changed: its decile agrees by definition (stable argsort, integer ceil);
+  AC11 pins 169 items. `K = 10` is a constant in `explore.py`.

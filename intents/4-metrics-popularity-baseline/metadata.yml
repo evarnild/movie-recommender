@@ -2,7 +2,7 @@
 id: 4
 slug: metrics-popularity-baseline
 type: feature
-status: draft
+status: in-review
 title: Step 3: evaluation metrics and popularity baseline
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 4"
