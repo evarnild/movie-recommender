@@ -33,7 +33,8 @@ def test_compliant_snippets_pass():
     assert check_source("train", "from . import metrics\nimport torch\ntorch.save(1, 'x')\n") == []
     # entry layer: explore may import the io layer (data, train) without any exception
     assert check_source("explore", "from movie_recommender.data import load_dataset\n") == []
-    assert check_source("explore", "from movie_recommender import train\nfrom . import metrics\n") == []
+    assert check_source("explore", "from movie_recommender import train\n") == []
+    assert check_source("explore", "from . import metrics\n") == []
     assert check_source("explore", "from .config import data_dir\n") == []
     assert check_source("config", "import os\nfrom pathlib import Path\n") == []
 
