@@ -191,3 +191,11 @@ this line is the implementer's to edit. -->
 - Divergence: spec B3 and AC10 say each period holds at least its requested share. That is false for validation: when ties push the train cut later, validation shrinks (real data: 80,003 / 9,997 / 10,000). It holds for train and test, and for train + val >= 90%. `test_split_real.py` asserts those three, not val >= 10,000. The spec needs an amendment (owner's call); the code follows B2, which is unaffected.
 - The fixture for `test_explore.py` uses 20 ratings (the 5-row default fixture cannot give three non-empty periods).
 
+### 2026-11-27: review round 1 rework
+
+- Commit: `§3: rework r1: exact-arithmetic test, distinct render counts, split-marker tests, docs` (see `git log`).
+- Shipped: exact-arithmetic test now uses 0.1 + 0.2 (sizes 1, 2, 7) and the false float comments are corrected; AC10 real test asserts only the amended AC10 (the test >= 10,000 line is gone); I1 docstring says train and train + validation keep their share, validation and test can be smaller; non-default marker tests in `test_explore.py` (only-split-markers file replaced, lone and doubled begin raise); AC7 fixture has three more rows (16 ratings, 9 cold ratings, item 16 cold twice, all nine counts distinct) and a second render test with distinct counts for validation and test; boundary cases train_frac 1.0 and val_frac 0.0; second row at the t_val timestamp; README documents `--split`.
+- Tests: 113 passed, 6 skipped without data (was 107 passed, 6 skipped).
+- Mutants, each run on the full `uv run pytest -q -x` without `MOVIELENS_DIR` and restored by copy: S41a, S38a, S38b, X22, X23, S111, S151, the nine render-row neighbour swaps (stand-ins for S129, S130, S132-S138) and the "Users scored" swap all FAIL now (first failing tests: S41a test_checkpoint_sizes_order_and_partition, S38a/S38b test_bad_fractions, X22 test_split_write_replaces_block_in_file_with_only_split_markers, X23 test_broken_split_markers_raise, S111 test_counts_each_on_its_own_line, render mutants test_render_with_distinct_counts_per_period or test_render_split_markdown_exact).
+- Divergence: none. The render mutants were written by me as field swaps on each table row, not the reviewer's exact lines.
+
