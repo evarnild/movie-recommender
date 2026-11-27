@@ -15,13 +15,21 @@ every outcome bullet of the intent and B1–B11 of the spec.
 
 ## Risks
 
-- **Built on an unmerged base.** §2 (`blocked_by`) is being implemented now:
-  this plan relies on `Dataset.ratings` columns (§2 spec B5), `explore.py`
-  and its marker writer (§2 spec B12), `stats.py`, and the layer table lines
-  §2 extends in `docs/architecture.md` and `tests/architecture_check.py`.
-  **Re-read every item below on `main` after §2 merges, before the
-  implementer starts, and revise this plan if any moved.** If §2's marker
-  writer is private to `explore.py`, reuse it (do not copy it).
+- **§2 merged (re-read 2026-11-27 on `main` at `5e704c9`).** The items below
+  were re-read there, replacing the earlier citations from §2's spec.
+- **`explore.py`'s marker writer is hard-wired to the data block.**
+  `splice_block(text, block)` and `write_block(path, block)` use the module
+  constants `BEGIN` and `END` (`<!-- explore:begin/end -->`). The split block
+  needs its own markers (spec B10), so the two functions take the markers as
+  parameters with the current constants as defaults. That is a
+  behaviour-preserving change to §2's code: every existing `test_explore.py`
+  case must stay green **unchanged**, and the new `--split` cases prove the
+  second marker pair. Do not copy the writer (principle 5).
+- **`--split` and `--write` interplay.** `main()` today prints the data block
+  and, with `--write`, writes it. With `--split` it prints and writes the
+  split block **instead** of the data block (spec B10: "without `--split` the
+  command behaves as §2 specified"); the two modes never write each other's
+  markers.
 - **Off-by-one in the cut positions.** `ceil(frac × n) − 1`, with floating
   point (`0.8 × 10 = 8.000000000000002`-style surprises). Compute with
   integers or `round` guarded by a test (AC3 on n = 10, plus n = 20 and a
@@ -43,31 +51,48 @@ every outcome bullet of the intent and B1–B11 of the spec.
 
 ## Verified against the codebase
 
-Re-read on `main` at `846a7bc` (§2 **not merged**; §2 items are cited from
-its spec and must be re-read after the merge):
+Re-read on `main` at `5e704c9` (§1 and §2 merged):
 
-- `docs/architecture.md:34-36` — `Modules (layer pure): split, metrics,
-  baseline, rerank, model`: `split` is already registered as pure core; no
-  layer edit is needed for it. (§2 adds `stats` to pure and `explore` to io.)
-- `tests/architecture_check.py` (top of file) — `LAYERS` with the same
-  three layers; pure → `{config, pure}`; `FORBIDDEN_EXTERNAL` includes `os`
-  and `pathlib`: `split.py` must import only pandas, NumPy, dataclasses,
-  `math`, typing.
+- `docs/architecture.md:34-36` and the `Modules (layer …)` lines — `split`
+  is registered as pure core, `stats` as pure core and `explore` as io (the
+  last two added by §2); no layer edit is needed for `split`.
+  `docs/architecture.md:87` records the one exception, `explore` (io)
+  imports `data` (io); `explore` importing the pure `split` is allowed.
+- `tests/architecture_check.py` (top of file) — `LAYERS`, pure → `{config,
+  pure}`, `ALLOWED_EXCEPTIONS = {("explore", "data")}` (line 26),
+  `FORBIDDEN_EXTERNAL` includes `os` and `pathlib`: `split.py` must import
+  only pandas, NumPy, dataclasses, `math`, typing; it must not import `stats`
+  needlessly or `data`.
 - `tests/conftest.py:1-25`, `pyproject.toml` — `needs_data` marker and skip
   logic; `testpaths = ["tests"]`; ruff `E,F,I,B,UP`, line length 100.
-- `src/movie_recommender/` today: `__init__.py`, `config.py`, `data.py` only;
-  `split.py` does not exist.
-- `intents/2-load-explore-data/spec.md` B5 (`Dataset.ratings` columns
-  `user_idx`, `item_idx`, `rating`, `timestamp`; `n_users`, `n_items`) and
-  B12 (`explore.py` flags and `<!-- explore:begin/end -->` writer) — **to
-  re-read as code after §2 merges**.
+- `src/movie_recommender/` today: `__init__.py`, `config.py`, `data.py`,
+  `stats.py`, `explore.py`; `split.py` does not exist.
+- `src/movie_recommender/data.py:21-38` — frozen `Dataset` with `ratings`
+  (columns `user_idx`, `item_idx`, `rating`, `timestamp`, input row order),
+  `items`, `user_ids`, `item_ids`, `genre_names`, `genres`, and the
+  properties `n_users`, `n_items`; `data.py:144` `load_dataset(directory=None)`
+  returns it.
+- `src/movie_recommender/explore.py:13-14,17-39,42-` — `BEGIN`, `END`,
+  `splice_block(text, block)`, `write_block(path, block)` (`newline="\n"`)
+  and `main(argv)` with `--write`; it prints
+  `render_markdown(summarize(load_dataset()))`.
+- `src/movie_recommender/stats.py:16` — a `typing.Protocol` `_Rated`
+  (structural, no import of `data`): the model for `split.py`'s inputs.
+- `tests/fixtures.py:32,36` — `flags(...)` and `write_movielens(folder,
+  ratings, items, genres)` write a synthetic MovieLens folder; reuse it for
+  the `explore --split` tests. `tests/test_explore.py:9-60` — the existing
+  `block` fixture and the marker cases that must stay green unchanged.
+  `tests/test_data_real.py` — the `needs_data` pattern to follow for
+  `test_split_real.py`.
 - `pandas` 3.x, `numpy` 2.x per `uv.lock`. No new dependency.
 
 ## Where this goes
 
-- **Modules touched:** `src/movie_recommender/explore.py` (from §2: the
-  `--split` flag and its report), `docs/architecture.md` only if §2 left
-  `explore` or `split` out of a `Modules` line (expected: no change).
+- **Modules touched:** `src/movie_recommender/explore.py` (markers become
+  parameters of `splice_block` and `write_block`, defaults unchanged; the
+  `--split` flag and its report); no change to `docs/architecture.md` or
+  `tests/architecture_check.py` (`split` is already registered, and
+  `explore` importing `split` goes downward).
 - **New modules:**
   - `src/movie_recommender/split.py` — pure core: the time split, the
     per-period evaluation sets and their Markdown report.
@@ -77,8 +102,8 @@ its spec and must be re-read after the merge):
 - **Why there:** the split and the relevance rule are logic with no I/O, so
   they belong in the pure core (principles 1, 3, 9) and `split` is already in
   that layer's list. File access and the command line stay in `explore.py`
-  (I/O layer). The markers writer is reused from §2, not duplicated
-  (principle 5). `RELEVANT_MIN_RATING` is defined once in `split.py`
+  (I/O layer). The markers writer is reused from §2 by parameterising it, not
+  duplicated (principle 5). `RELEVANT_MIN_RATING` is defined once in `split.py`
   (principle 4); later metrics import it from there.
 - **Budget lines:** None.
 
@@ -93,8 +118,10 @@ Each ends with `npm run verify` green and a commit `§3: <what>`.
    the I2–I4 code comments.
 3. **`render_split_markdown`** (B9): test first (AC8, exact string), then the
    function.
-4. **`explore --split`** (B10): tests first (`test_explore.py`: AC9), then the
-   flag, reusing §2's marker writer with the `split` markers.
+4. **`explore --split`** (B10): first parameterise `splice_block` and
+   `write_block` with the markers (existing `test_explore.py` cases unchanged
+   and green), then tests first (`test_explore.py`: AC9), then the flag with
+   the `split` markers, built on `tests/fixtures.py`'s `write_movielens`.
 5. **Real data and notes** (B11, AC10, AC11): `tests/test_split_real.py`
    (`needs_data`), run once with `MOVIELENS_DIR` set to the main checkout's
    data; generate `notes/split.md` with `explore --split --write`; add the
