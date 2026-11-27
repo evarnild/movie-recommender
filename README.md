@@ -4,15 +4,18 @@ A small PyTorch recommender on MovieLens 100K (learning project). See `docs/tuto
 
 Run with the AI-native SDLC from the start.
 
-So far the repository holds only the process kit. What gets built, and with
-which stack, is decided by §1. See [`sdlc.md`](sdlc.md) for how a change
+A Python package (`src/movie_recommender/`, managed with `uv`) sits next to the
+process kit (Node scripts, `intents/`). See [`sdlc.md`](sdlc.md) for how a change
 moves from intent to merge, [`OVERVIEW.md`](OVERVIEW.md) for the snapshot,
 and `npm run queue` for what is queued.
 
 ```
-npm run verify        # the one check before a change is done
+npm run verify        # kit tests, ruff, pytest: the one check before a change is done
+npm run lint:py       # ruff on src/ and tests/
+npm run test:py       # pytest (needs_data tests skip without MovieLens)
+npm run setup:worktree # uv sync
 npm run check:intent  # does this branch match its intent?
 npm run queue         # every intent by status, generated from metadata.yml
 ```
 
-The kit needs Node ≥ 22 and nothing else.
+The kit needs Node ≥ 22; the Python side needs `uv`.

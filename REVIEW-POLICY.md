@@ -26,8 +26,8 @@ You may escalate by hand at any time without giving a reason.
 | Tier | What happens | What you do | Paths / changes |
 | --- | --- | --- | --- |
 | **Automated** | `npm run verify` and `npm run check:intent` are green, then merge | nothing beyond merging | `intents/**` artefacts only; `docs/**`; `README.md` wording |
-| **Attested** | `/review` runs every pass and writes `review.md` | read the report, not the diff; merge if you agree with its scope | `src/**` not listed below, tests-only changes, `scripts/**` not listed below, build config |
-| **Reviewed** | the same report, and you read the diff | full read, then merge | this file; the kit's enforcement (`scripts/intent-check-lib.mjs`, `scripts/check-intent.mjs`, and the merge preconditions in `scripts/deliver-lib.mjs`, `scripts/deliver.mjs`); lint guardrails once they exist (a config change that loosens a rule, a raised or removed warning cap, a new disable comment in `src/`); `.claude/agents/**`, `.codex/agents/**`, `.claude/skills/**`; `.claude/settings.json` and the hook script it runs, `scripts/session-event.mjs` (they run in every session); **and, by meaning until §1 names the paths:** model prompts and agent instructions the product ships, anything that sends text to a user or an external system without a human in between, credential handling, and storage or logging of users' personal data |
+| **Attested** | `/review` runs every pass and writes `review.md` | read the report, not the diff; merge if you agree with its scope | `src/movie_recommender/**` not listed below, `tests/**`, `pyproject.toml`, `scripts/**` not listed below, build config |
+| **Reviewed** | the same report, and you read the diff | full read, then merge | this file; the kit's enforcement (`scripts/intent-check-lib.mjs`, `scripts/check-intent.mjs`, and the merge preconditions in `scripts/deliver-lib.mjs`, `scripts/deliver.mjs`); lint guardrails once they exist (a config change that loosens a rule, a raised or removed warning cap, a new disable comment in `src/`); `.claude/agents/**`, `.codex/agents/**`, `.claude/skills/**`; `.claude/settings.json` and the hook script it runs, `scripts/session-event.mjs` (they run in every session); **and, by meaning:** the paths that load model files or reach the network (`src/movie_recommender/train.py`, which loads checkpoints with `torch.load`, and `src/movie_recommender/coldstart.py`, which downloads a model), model prompts and agent instructions the product ships, anything that sends text to a user or an external system without a human in between, credential handling, and storage or logging of users' personal data |
 
 **Approving means:** "I read what the checker did, I accept its scope,
 including the Not-checked list, and I take responsibility for this change."
@@ -42,8 +42,8 @@ is not a defence.
 
 If `npm run verify` stops running the tests, or a module loses its tests,
 the Attested tier is suspended for those paths until the tests are back.
-**Until §1 adds the product's test suite, only the kit itself (`scripts/`)
-meets this**, so any `src/` change before then is reviewed as Reviewed.
+`src/` meets this because `npm run verify` runs pytest (with ruff) next to
+the kit tests.
 
 ### Against rubber-stamping
 
@@ -74,9 +74,10 @@ a hook in a real session) and record that you did, before the merge.
 
 - **When one is owed.** `/review` sets `live-check: owed` when any of these
   holds:
-  1. the diff touches a runtime path listed here. §1 adds the product's
-     entry points, UI and integration adapters; until then this rule names
-     nothing;
+  1. the diff touches a runtime path listed here:
+     `src/movie_recommender/train.py` (trains on real data and writes
+     checkpoints), `src/movie_recommender/coldstart.py` (downloads a model),
+     and any `__main__.py` or module with a `main()` entry point;
   2. the diff touches `.claude/settings.json` (its hooks run in every
      session);
   3. a "Not checked" item is runtime behaviour that only a live run can

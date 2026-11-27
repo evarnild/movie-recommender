@@ -1,4 +1,6 @@
 # Progress
+
+Maintained by the coordinator at each merge: one line each for "last session" and "next".
 current step: 0 (Setup), almost done; then 1a
 last session: 2026-11-25 — uv fixed (standalone install, pyenv shim removed), MovieLens 100K in data/ml-100k/ (100,000 / 1,682 / 943 verified), torch 2.15.0+cpu checkpoint passes.
 results so far: none yet
