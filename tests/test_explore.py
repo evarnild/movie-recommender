@@ -1,8 +1,24 @@
 import pytest
 from fixtures import write_movielens
 
+from movie_recommender.baseline import recommend_popular
 from movie_recommender.data import load_dataset
-from movie_recommender.explore import BEGIN, END, SPLIT_BEGIN, SPLIT_END, main, splice_block
+from movie_recommender.explore import (
+    BASELINE_BEGIN,
+    BASELINE_END,
+    BEGIN,
+    END,
+    SPLIT_BEGIN,
+    SPLIT_END,
+    main,
+    splice_block,
+)
+from movie_recommender.metrics import (
+    evaluate,
+    relevant_by_user,
+    render_results_markdown,
+    top_decile_items,
+)
 from movie_recommender.split import evaluation_set, render_split_markdown, time_split
 from movie_recommender.stats import render_markdown, summarize
 
@@ -134,3 +150,70 @@ def test_split_write_replaces_block_in_file_with_only_split_markers(split_block,
 def test_broken_split_markers_raise(text):
     with pytest.raises(ValueError, match="marker"):
         splice_block(text, "B\n", SPLIT_BEGIN, SPLIT_END)
+
+
+@pytest.fixture
+def baseline_block(tmp_path, monkeypatch):
+    data = tmp_path / "ml"
+    data.mkdir()
+    items = [10, 20, 30, 40]
+    ratings = [(1 + i % 5, items[i % 4], 1 + i % 3 + 2, 881250000 + i * 100) for i in range(20)]
+    write_movielens(data, ratings=ratings)
+    monkeypatch.setenv("MOVIELENS_DIR", str(data))
+    dataset = load_dataset(data)
+    s = time_split(dataset.ratings)
+    val = evaluation_set(s.val, s.train)
+    recs = recommend_popular(s.train, val.users, 10, dataset.n_items)
+    metrics = evaluate(
+        recs,
+        relevant_by_user(val.relevant),
+        dataset.genres,
+        top_decile_items(s.train, dataset.n_items),
+        dataset.n_items,
+        10,
+    )
+    return render_results_markdown(metrics, 10, val)
+
+
+def test_baseline_prints_baseline_block(baseline_block, capsys):
+    assert main(["--baseline"]) == 0
+    assert capsys.readouterr().out == baseline_block
+
+
+def test_baseline_write_creates_file_with_baseline_markers(baseline_block, tmp_path):
+    target = tmp_path / "notes" / "results.md"
+    assert main(["--baseline", "--write", str(target)]) == 0
+    text = target.read_text(encoding="utf-8")
+    assert text == f"{BASELINE_BEGIN}\n{baseline_block}{BASELINE_END}\n"
+    assert BEGIN not in text
+    assert SPLIT_BEGIN not in text
+    assert b"\r\n" not in target.read_bytes()
+
+
+def test_baseline_write_again_keeps_outside_text_and_other_blocks(baseline_block, tmp_path):
+    target = tmp_path / "both.md"
+    target.write_text(
+        f"# T\n\n{BEGIN}\nDATA\n{END}\n\n{SPLIT_BEGIN}\nSPLIT\n{SPLIT_END}\n\nmine\n\n"
+        f"{BASELINE_BEGIN}\nSTALE\n{BASELINE_END}\n\nend\n",
+        encoding="utf-8",
+    )
+    main(["--baseline", "--write", str(target)])
+    assert target.read_text(encoding="utf-8") == (
+        f"# T\n\n{BEGIN}\nDATA\n{END}\n\n{SPLIT_BEGIN}\nSPLIT\n{SPLIT_END}\n\nmine\n\n"
+        f"{BASELINE_BEGIN}\n{baseline_block}{BASELINE_END}\n\nend\n"
+    )
+
+
+def test_baseline_write_is_idempotent(baseline_block, tmp_path):
+    target = tmp_path / "results.md"
+    main(["--baseline", "--write", str(target)])
+    first = target.read_bytes()
+    main(["--baseline", "--write", str(target)])
+    assert target.read_bytes() == first
+
+
+def test_split_and_baseline_together_are_rejected(capsys):
+    with pytest.raises(SystemExit) as raised:
+        main(["--split", "--baseline"])
+    assert raised.value.code == 2
+    assert "not allowed with" in capsys.readouterr().err
