@@ -226,3 +226,25 @@ Divergences:
   for the skip-logic test (pytester plugin).
 - `data.py`: the unused `Series` import was dropped (F401) and the file was
   reformatted for ruff; loading logic is unchanged.
+
+### 2026-11-27 — round 1 rework
+
+Commits: `30024cd` (F3), `4a7534d` (D1b/D2/D3), `eee122a` (comment), plus
+this bookkeeping commit.
+
+- F3: `TEST_BODY` now has an unmarked test; the skip test asserts
+  `passed=1, skipped=1`, the run test `passed=2`. Divergence from the brief:
+  that alone did not fail the suite, because the mutant `if True:` also skips
+  the guard tests and pytest exits 0 on an all-skipped run. `tests/conftest.py`
+  now ends with a guard that raises `UsageError` when any non-`needs_data`
+  test got a skip marker.
+- D1b/D2/D3: `tests/test_data_paths.py` writes tiny synthetic `u.data`,
+  `u.genre`, `u.item` (latin-1, 24 fields) to `tmp_path`, sets `MOVIELENS_DIR`
+  and asserts both loaders return those rows.
+- LOW: the comment in `tests/architecture_check.py` names the pure layer.
+
+Mutants (backup by copy, restored by copy, full `uv run pytest`):
+F3 without data: exit 4, UsageError listing the wrongly skipped tests; F3 with
+`MOVIELENS_DIR` at real data: `test_conftest_skip.py::test_skipped_when_data_absent`
+fails; D1b, D2, D3: `test_data_paths.py::test_loaders_read_from_data_dir`
+fails (FileNotFoundError). Tests: 31 passed, 1 skipped without data.
