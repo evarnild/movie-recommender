@@ -17,12 +17,21 @@ bullet of the intent and B1–B12 of the spec.
 
 ## Risks
 
-- **Built on an unmerged base.** §3 (`blocked_by`) is being implemented now:
-  this plan relies on `Split`, `EvalSet` (`relevant`, `users`, the cold
-  counts) from §3's spec B1, B7, B8 and on §3's parameterised marker writer in
-  `explore.py` (§3 plan, subtask 4). **Re-read every item below on `main`
-  after §3 merges, before the implementer starts, and revise this plan if
-  any moved.**
+- **§3 merged (re-read 2026-11-27 on `main` at `f2bc1e1`).** The items below
+  were re-read there as code, replacing the earlier citations from §3's spec
+  and plan.
+- **`explore.main` is a two-way `if args.split` today.** It picks the block
+  and the marker pair in one `if/else` (`explore.py:46-`). A third mode needs
+  `--split` and `--baseline` to be mutually exclusive (argparse mutually
+  exclusive group; passing both must exit with an error), the marker pair for
+  the baseline (`<!-- baseline:begin/end -->`), and the existing `--split`
+  and default cases must stay green **unchanged**. Keep the change small: a
+  third branch, not a restructure.
+- **The val `EvalSet` wiring is built in `explore.main` already** (`split =
+  time_split(dataset.ratings)`, `evaluation_set(split.val, split.train)`).
+  `--baseline` needs the same two objects; build them once in a small helper
+  inside `explore.py` shared by `--split` and `--baseline` rather than
+  repeating the lines (principle 5; §3's review noted the repetition).
 - **Metric off-by-ones that a plain example hides.** Rank is 1-based in the
   NDCG discount; `k` truncates both the list and the hits; the ideal DCG uses
   `min(k, |relevant|)`. Toy examples must have hits at ranks 1 and 3 (not only
@@ -52,8 +61,7 @@ bullet of the intent and B1–B12 of the spec.
 
 ## Verified against the codebase
 
-Re-read on `main` at `77cfcdf` (§3 **not merged**; §3 items are cited from
-its spec and plan and must be re-read as code after the merge):
+Re-read on `main` at `f2bc1e1` (§1, §2 and §3 merged):
 
 - `docs/architecture.md:34-36` — `Modules (layer pure): split, metrics,
   baseline, rerank, model, stats`; `Modules (layer io): data, train,
@@ -63,34 +71,44 @@ its spec and plan and must be re-read as code after the merge):
 - `tests/architecture_check.py` — pure → `{config, pure}`; `FORBIDDEN_EXTERNAL`
   includes `os`, `pathlib`: `metrics.py` and `baseline.py` import only pandas,
   NumPy, `math`, `dataclasses`, typing.
-- `src/movie_recommender/stats.py:16,41` — `typing.Protocol` `_Rated` and
-  `summarize`, which ranks the top decile by rating count with `kind="stable"`
-  ties to the lower index and integer ceil `-(-n_items // 10)`
-  (`stats.py:54-56`): the definition `top_decile_items` must match.
+- `src/movie_recommender/stats.py:16,41,50-56` — `typing.Protocol` `_Rated`
+  and `summarize`, which counts ratings per item with `np.bincount`, ranks
+  the top decile with `np.argsort(-per_item, kind="stable")` (ties to the
+  lower index) and takes `top_n = -(-n_items // 10)`: the definition
+  `top_decile_items` must match.
   `stats.py` is pure; `metrics.py` may import from `stats` (pure → pure) or
   keep its own helper; the plan prefers one shared helper (see Where this
   goes).
 - `src/movie_recommender/data.py:21-38` — `Dataset` with `ratings`, `items`,
   `genres` (`(n_items, 19)` `uint8`), `n_users`, `n_items`; `data.py:144`
   `load_dataset`.
-- `src/movie_recommender/explore.py:13-14,17-39,42-` — `BEGIN`, `END`,
-  `splice_block`, `write_block`, `main(argv)` with `--write`; §3 parameterises
-  the markers and adds `--split`.
-- `tests/fixtures.py:32,36` — `flags`, `write_movielens(folder, ratings, items,
-  genres)`; `tests/test_explore.py:9-60` — the `block` fixture and marker
-  cases; `tests/test_data_real.py` — the `needs_data` pattern.
-- `intents/3-time-split/spec.md` B1, B7, B8, B10 and `plan.md` subtask 4 —
-  `Split` (`train`, `val`, `test`), `EvalSet` (`relevant` frame,
-  `users` array, the nine counts, among them `n_users_cold`), and
-  `explore --split` with parameterised markers — **to re-read as code after
-  §3 merges**.
+- `src/movie_recommender/explore.py:15-18,21,39,46-` — `BEGIN`, `END`,
+  `SPLIT_BEGIN`, `SPLIT_END`; `splice_block(text, block, begin=BEGIN,
+  end=END)`, `write_block(path, block, begin=BEGIN, end=END)`; `main(argv)`
+  with `--write` and `--split` (the `if args.split:` branch builds
+  `time_split(dataset.ratings)` and the two `evaluation_set` calls).
+- `src/movie_recommender/split.py:16-20,29,65-80,83` — frozen `Split`
+  (`train`, `val`, `test`), `time_split(ratings, train_frac=0.8,
+  val_frac=0.1)`, `RELEVANT_MIN_RATING = 4`, frozen `EvalSet` (`relevant`
+  frame with `user_idx`, `item_idx`; `users` array; `n_ratings`,
+  `n_users_in_period`, `n_items_in_period`, `n_users_cold`, `n_items_cold`,
+  `n_ratings_cold`, `n_relevant_raw`, `n_relevant_dropped`,
+  `n_users_without_relevant`) and `evaluation_set(period, train)`.
+- `tests/fixtures.py` — `RATINGS` (5 rows), `ITEMS` (4 items, item 40 unrated),
+  `flags`, `write_movielens(folder, ratings, items, genres)`;
+  `tests/test_explore.py` — the `block` and `split_block` fixtures (the latter
+  uses 20 ratings, because three non-empty periods need more than 5 rows) and
+  the marker cases; `tests/test_split.py`, `tests/test_split_real.py` and
+  `tests/test_data_real.py` — the `needs_data` patterns.
 - `pandas` 3.x, `numpy` 2.x per `uv.lock`. No new dependency.
 
 ## Where this goes
 
 - **Modules touched:** `src/movie_recommender/explore.py` (the `--baseline`
-  mode on top of §3's parameterised markers); `src/movie_recommender/stats.py`
-  only if the decile helper is shared (see below).
+  mode, mutually exclusive with `--split`, its marker pair, and a small
+  helper for the shared split and evaluation-set wiring);
+  `src/movie_recommender/stats.py` only if the decile helper is shared (see
+  below).
 - **New modules:**
   - `src/movie_recommender/metrics.py` — pure core: per-list metrics, the
     aggregate `evaluate`, `Metrics`, `relevant_by_user`, `top_decile_items`
@@ -127,9 +145,11 @@ Each ends with `npm run verify` green and a commit `§4: <what>`.
    `popularity_ranking` and `recommend_popular`, with the I6 code comment.
 4. **Results block** (B10): test first (AC9, exact string), then
    `render_results_markdown`.
-5. **`explore --baseline`** (B11): tests first (`test_explore.py`: AC10), then
-   the mode, built on §3's parameterised marker writer and
-   `tests/fixtures.py`; update the README command block.
+5. **`explore --baseline`** (B11): tests first (`test_explore.py`: AC10; use
+   a 20-rating fixture like `split_block`'s, plus a test that `--split
+   --baseline` together is rejected), then the mode, built on the
+   parameterised marker writer and `tests/fixtures.py`, with the shared
+   split/evaluation-set helper; update the README command block.
 6. **Real data and notes** (B12, AC11, AC12): `tests/test_baseline_real.py`
    (`needs_data`), run once with `MOVIELENS_DIR` set to the main checkout's
    data; generate `notes/results.md` with `explore --baseline --write`; add
