@@ -31,7 +31,10 @@ def test_compliant_snippets_pass():
     assert check_source("metrics", "import numpy as np\nfrom . import config\n") == []
     assert check_source("data", "from movie_recommender.config import data_dir\nimport os\n") == []
     assert check_source("train", "from . import metrics\nimport torch\ntorch.save(1, 'x')\n") == []
+    # entry layer: explore may import the io layer (data, train) without any exception
     assert check_source("explore", "from movie_recommender.data import load_dataset\n") == []
+    assert check_source("explore", "from movie_recommender import train\nfrom . import metrics\n") == []
+    assert check_source("explore", "from .config import data_dir\n") == []
     assert check_source("config", "import os\nfrom pathlib import Path\n") == []
 
 
@@ -56,8 +59,12 @@ def test_compliant_snippets_pass():
         ("model", "import torch\ntorch.load('m.pt')\n"),
         ("model", "import torch as t\nt.save(1, 'm.pt')\n"),
         ("model", "from torch import save\n"),
-        ("explore", "from movie_recommender import train\n"),
         ("data", "from movie_recommender import explore\n"),
+        ("train", "from movie_recommender import explore\n"),
+        ("metrics", "from movie_recommender import explore\n"),
+        ("config", "from movie_recommender import explore\n"),
+        ("train", "from movie_recommender import data\n"),
+        ("coldstart", "from .train import fit\n"),
         ("stats", "from movie_recommender.data import Dataset\n"),
         ("stats", "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from .data import X\n"),
         ("mystery", "import numpy\n"),
@@ -83,3 +90,11 @@ def test_doc_layer_table_matches_checker():
         if match:
             documented[match.group(1)] = tuple(re.findall(r"`(\w+)`", match.group(2)))
     assert documented == LAYERS
+
+
+def test_recorded_exceptions_table_is_empty():
+    text = ARCH_DOC.read_text(encoding="utf-8")
+    section = text.split("## Recorded exceptions", 1)[1]
+    rows = [ln for ln in section.splitlines() if ln.startswith("|")]
+    assert rows == []
+    assert "(none yet)" in section

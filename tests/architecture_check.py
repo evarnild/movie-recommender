@@ -12,7 +12,8 @@ PACKAGE = "movie_recommender"
 LAYERS: dict[str, tuple[str, ...]] = {
     "config": ("config",),
     "pure": ("split", "metrics", "baseline", "rerank", "model", "stats"),
-    "io": ("data", "train", "coldstart", "explore"),
+    "io": ("data", "train", "coldstart"),
+    "entry": ("explore",),
 }
 
 # Project layers a module of each layer may import.
@@ -20,10 +21,8 @@ ALLOWED_PROJECT = {
     "config": set(),
     "pure": {"config", "pure"},
     "io": {"config", "pure"},
+    "entry": {"config", "pure", "io"},
 }
-
-# Recorded exceptions (docs/architecture.md): (importing module, imported module).
-ALLOWED_EXCEPTIONS = {("explore", "data")}
 
 # Top-level packages that the pure layer never imports (config owns paths, io does I/O).
 FORBIDDEN_EXTERNAL = {
@@ -84,7 +83,6 @@ def check_source(module: str, source: str) -> list[str]:
             if (
                 target_layer is not None
                 and target_layer not in ALLOWED_PROJECT[layer]
-                and (module, target) not in ALLOWED_EXCEPTIONS
             ):
                 violations.append(f"{module} ({layer}) imports {target} ({target_layer})")
         if layer == "pure":
