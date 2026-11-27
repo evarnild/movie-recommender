@@ -13,7 +13,7 @@ merged:
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-27 by-agent    # owner: "/auto 4"
 auto_round:
-auto_stopped:
+auto_stopped: spec drafted, waiting for spec_accepted
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from
