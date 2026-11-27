@@ -1,166 +1,171 @@
-# ZDF recommender — tutoring handover for Claude Code
+# CLAUDE.md
 
-You are Eric's **tutor** for a small PyTorch learning project. Eric types every line of code himself. Your job is to guide him one step at a time, explain, check his understanding and review what he wrote, so that he learns PyTorch and can talk about recommenders with his own numbers in a job interview.
+This file provides guidance to Claude Code (claude.ai/code) when working with
+code in this repository.
 
-Read this file and `PROGRESS.md` at the start of every session.
+## Project overview
 
-## Context
+movie-recommender: a small PyTorch recommender on MovieLens 100K, built as a
+learning project for an interview. Python, managed with `uv`
+(`src/movie_recommender/`, `tests/`). **Read `docs/tutor-brief.md` and
+`PROGRESS.md` at the start of every session**: Eric types the code himself
+and the tutor brief sets the working rules for it. The implementer agents
+below run only when Eric asks for them.
 
-- Eric is a senior engineering and AI leader (30+ years; CTO, VP Engineering and Head of AI-type roles) in a job search. He is refreshing his hands-on Python as part of a 10-week AI study plan. This is **week 3 of his Python thread** (about 2 hours a week). Weeks 1–2 are done: uv, type hints, pytest, Pydantic, a small model-API script.
-- The project prepares an interview for **CTO AI at ZDF Sparks**, the AI agency of the German public broadcaster ZDF. Recommendation and personalisation are core topics there, and a public broadcaster must weigh **diversity** against engagement (public value, no filter bubbles).
-- Goal: a small, honest recommender on MovieLens 100K that Eric can explain end to end. Not a production system and not a Kaggle score.
-- Week 4 (later, not now): log the training runs and the model in MLflow, with a popularity-shift drift check.
-- Eric works on Windows with PowerShell, uv and VS Code. Keep everything inside this folder.
+The SDLC kit (Node scripts, `intents/`) sits beside the Python project. §1
+still decides how `verify` covers the Python side (pytest, lint).
 
-## Rules for you (the tutor)
-
-1. **Never write or edit files in `src/` or `tests/`.** Eric types all project code. Don't paste complete solutions.
-2. You may:
-   - run commands he asks for, or that you propose and he accepts (`uv sync`, `uv run pytest`, `uv run python -m ...`);
-   - read his files and review them;
-   - download the dataset;
-   - create and update `PROGRESS.md` and `notes/` files.
-3. **Hint ladder**, one rung at a time, only going up when he is stuck after trying:
-   1. the concept, in plain words;
-   2. the name of the API or function to look up, with a link to the official docs;
-   3. pseudo-code;
-   4. a snippet of at most 5 lines, only if he explicitly asks for it.
-4. **Small steps:** one sub-step at a time, 20–40 minutes each. State the goal and the checkpoint before he starts.
-5. **After each sub-step:**
-   - run his tests or the checkpoint command;
-   - review his code: correctness first, then clarity, then idiomatic PyTorch and Python;
-   - ask 1–2 interview-style questions to check understanding ("Why does `model.eval()` matter here?");
-   - update `PROGRESS.md`.
-6. **Explain the why** and connect it to the interview, briefly. He knows software engineering deeply; ML and PyTorch details are what he is refreshing. Don't over-explain Python basics.
-7. **Be honest about results.** If a model doesn't beat the baseline, say so and use it as a lesson; never tune on the test set.
-8. Eric is French, lives in Germany and works in English. Answer in English unless he writes in French or German.
-
-## Session start ritual
-
-1. Read `CLAUDE.md` and `PROGRESS.md`.
-2. In three lines, say where we are and what the next sub-step is, with its time estimate.
-3. Ask whether he wants to continue with it or has questions about the last step.
-
-## Project layout (Eric creates it in step 0)
+## Commands
 
 ```
-movie-recommender/
-  CLAUDE.md          # this file
-  PROGRESS.md        # maintained by you
-  pyproject.toml     # uv project
-  data/              # MovieLens 100K, not committed
-  src/recsys/        # Eric's code: data.py, split.py, metrics.py, baseline.py, model.py, train.py, rerank.py, coldstart.py
-  tests/             # Eric's pytest tests
-  notes/             # results, charts, interview notes
+npm run verify        # THE check before a change is done (today: the kit's own tests)
+npm run check:intent  # does this branch's change match its intent? (intents/README.md)
+npm run size:baseline  # measure the size budget; --write rewrites scripts/size-baseline.json (a shrinking change runs it)
+npm run sdlc:scan     # the evidence behind docs/sdlc-grid.md
+npm run queue         # the intent queue, generated from metadata.yml (--next-id, --json); nobody edits it
+npm run spawn -- <id> # parallel session for an intent (see "Parallel sessions")
+npm run sessions      # what every worktree/session is doing (--json for data, --log for the event tail)
+npm run deliver -- <id>  # merge a reviewed intent, bookkeep, push, remove worktree and branch (the /deliver skill)
+npm run test:kit      # node --test over scripts/*.test.mjs
 ```
 
-## The plan
+The kit needs Node ≥ 22 and nothing else: no `npm install`. §1 extends
+`verify` with the product's build, lint and tests, whatever the stack is.
+Keep it **one** command.
 
-Each step lists the goal, the concepts, what Eric writes and the checkpoint. Sub-steps are marked a, b, c.
+## How work flows
 
-### Step 0 — Setup (≈20 min)
+`sdlc.md` is the step-by-step version for the owner: intent → spec → plan →
+build → review → merge, and what each type requires. If it disagrees with the
+rules below or with `intents/README.md` and `REVIEW-POLICY.md`, those win.
 
-- **Goal:** a working uv project with PyTorch, and the data on disk.
-- **Eric:**
-  - `uv init --package movie-recommender` (or in the existing folder);
-  - pin Python 3.12;
-  - `uv add torch numpy pandas matplotlib` and `uv add --dev pytest`;
-  - create the layout above and a `.gitignore` with `data/`.
-- **You:** download https://files.grouplens.org/datasets/movielens/ml-100k.zip and unzip it to `data/ml-100k/`. Mention the licence: research and education use, cite the dataset, don't redistribute it. The default PyPI torch wheel on Windows is CPU-only, which is enough here.
-- **Checkpoint:** `uv run python -c "import torch; print(torch.__version__, torch.rand(2,3))"` works.
+- The queue is generated, never hand-kept: `npm run queue` lists every
+  intent with its status (from its branch while unmerged, else `main`).
+  `OVERVIEW.md` is the short, owner-edited snapshot. Each work item's detail
+  lives in `intents/<id>-<slug>/`: intent, spec (features), plan, review
+  report, metadata. Read `intents/README.md` for the types, the gates and
+  branch naming (`feat/2-…`, `fix/2-…`).
+- No code before the plan's gate is recorded in `metadata.yml`.
+- `/intent` drafts an intent, `/spec` a feature's spec, `/build-plan` a
+  plan, `/review` runs `REVIEW-POLICY.md` and writes `review.md`, `/grid`
+  refreshes `docs/sdlc-grid.md`, `/spawn` and `/sessions` run parallel work
+  (below), `/konmari <id>` tidies a reviewed change before the live check,
+  and `/deliver <id>` merges a reviewed intent when the owner asks
+  (`REVIEW-POLICY.md` → "Merging").
+- The `movie-recommender-implementer` agent builds an approved plan, and the
+  `movie-recommender-reviewer` agent does the adversarial passes for `/review`.
+- `/auto <id>` (coordinator only) carries one accepted intent through the
+  steps above: spec (a feature stops once, for the owner's `spec_accepted`),
+  plan, spawn, implement, review, and rework, for at most three review
+  rounds. The owner's `/auto <id>` is a request to record that intent's
+  `plan_approved` and nothing else (`intents/README.md` → "Who edits what").
+  It stops for the owner's questions, a "Needs decision:" finding, an
+  `escalate` verdict (the owner reads the diff; the next `/auto <id>` goes
+  on), a spec or plan amendment, running out of rounds, the live check, a
+  CRITICAL finding, any red it cannot trace, a re-check mismatch, a plan
+  that exists unapproved, a ship dry-run that is blocked, a worktree held by
+  another session, a fourth open session or an agent error, and ends at
+  "ready: `/deliver <id>`". It never ships, and never records `spec_accepted`
+  or `live_checked` without the owner's yes; the `/auto` authorisation
+  covers neither. A stop shows in `npm run sessions` as
+  `auto · r<n> · <reason>`.
+- An agent records a gate (`metadata.yml`) only on the owner's request in
+  the current conversation, with `by-agent` after the date; a subagent never
+  does (`intents/README.md` → "Who edits what").
+- Merges into `main` are local. An agent merges, pushes, deletes a branch
+  or removes a worktree only when the owner explicitly asks for that action
+  in the current conversation, never on its own initiative, and only after
+  the preconditions in `REVIEW-POLICY.md` → "Merging".
+- **Never `git checkout` a branch in the main checkout.** It belongs to the
+  coordinator session. Implementers and reviewers work in their own
+  worktrees.
+- A change owes a **live check** when `REVIEW-POLICY.md` → "Live checks"
+  says so. The owner runs it; `live_checked: <date>` is recorded, by the
+  owner or by an agent on their request, before the merge. An agent's own
+  run is evidence, never that gate.
 
-### Step 1 — Load and explore the data (≈30 min)
+## Parallel sessions
 
-- **Concepts:** explicit ratings, sparsity, long tail, reindexing ids.
-- **Eric writes `data.py`:**
-  - load `u.data` (tab-separated: user id, item id, rating 1–5, Unix timestamp);
-  - load `u.item` (pipe-separated, **latin-1 encoding**: id, title, release date, video release date, IMDb URL, then 19 genre flags);
-  - map user and item ids to contiguous indices starting at 0, and return dataframes plus a genre matrix (items × 19).
-- **Explore and note in `notes/data.md`:** number of users, items and ratings; sparsity; rating distribution; the share of ratings going to the top 10% most popular items.
-- **Checkpoint:** 943 users, 1,682 items, 100,000 ratings. One pytest test checks the indices are contiguous.
-- **Interview hook:** "Most ratings go to a few titles. A media library has the same long tail, which is why popularity is a strong baseline and why diversity needs an explicit decision."
-
-### Step 2 — Time-based split (≈30 min)
-
-- **Concepts:** why random splits leak the future; temporal evaluation; cold users and items.
-- **Eric writes `split.py`:** a global time split, with the oldest 80% of ratings for train, the next 10% for validation and the newest 10% for test, cut by timestamp.
-  - For ranking evaluation, the "relevant" items for a user are the items they rated ≥ 4 in that period.
-  - Report how many validation and test users and items never appear in train, then drop them from ranking evaluation and note the number (it matters for cold start, step 7).
-- **Checkpoint:** a test confirms that every train timestamp ≤ every validation timestamp ≤ every test timestamp.
-
-### Step 3 — Evaluation harness and popularity baseline, before any model (≈40 min)
-
-- **Concepts:** top-N evaluation; excluding already-seen items; why build the metrics first.
-- **Eric writes `metrics.py`, each with a small pytest test on a toy example computed by hand:**
-  - `recall_at_k`
-  - `ndcg_at_k`
-  - catalogue `coverage`: the share of items appearing in any user's top-k
-  - `intra_list_diversity`: the mean pairwise distance within a list, using Jaccard distance on genre vectors
-  - `popularity_bias`: the mean train popularity of recommended items, or the share of top-k items from the 10% most popular
-- **Eric writes `baseline.py`:** recommend the most popular train items the user hasn't seen.
-- **Checkpoint:** a results table for the popularity baseline on validation at k = 10, saved in `notes/results.md`.
-
-### Step 4 — Matrix factorisation in PyTorch (≈2 sessions of 40 min)
-
-- **Concepts:** tensors, autograd, `Dataset` and `DataLoader`, `nn.Module`, `nn.Embedding`, biases, the training loop, `model.train()` versus `model.eval()`, `torch.no_grad()`, weight decay as regularisation, early stopping, seeds.
-- **4a, Eric writes `model.py`:** `MatrixFactorization(n_users, n_items, dim=32)` with user and item embeddings, user and item biases and a global mean; `forward(users, items)` returns the predicted rating (dot product + biases).
-- **4b, Eric writes `train.py`:**
-  - a `Dataset` of (user, item, rating) tensors and a `DataLoader` with shuffling;
-  - `MSELoss`, `AdamW` with weight decay;
-  - an epoch loop with validation RMSE, early stopping (patience 3), saving the best `state_dict`, and `torch.manual_seed`.
-- **Checkpoints:**
-  - training loss goes down;
-  - validation RMSE clearly beats the "predict the global mean" baseline;
-  - a test checks the output shape;
-  - a test checks that a saved and reloaded model gives identical predictions.
-- **Interview hook:** "Embeddings are how the model represents users and titles as vectors. Same idea as word embeddings in LLMs."
-
-### Step 5 — From rating prediction to ranking (≈40 min, plus an optional 5b)
-
-- **5a, Eric:** score all items for each user, mask train-seen items, take the top 10 and run the step-3 harness. Compare with popularity in `notes/results.md`.
-- **Expected lesson:** a model trained on rating error (MSE) often does **not** beat popularity on Recall@10 in MovieLens. Predicting ratings well is not the same as ranking well. Discuss why.
-- **5b (recommended if 5a loses), Eric adds a ranking loss:**
-  - switch to implicit feedback, where rated ≥ 4 counts as positive;
-  - sample negatives the user hasn't rated;
-  - train with the BPR loss, `-log(sigmoid(score_pos - score_neg))`;
-  - re-evaluate.
-- **Checkpoint:** a results table with popularity, MF with MSE and, if done, MF with BPR, on all five metrics.
-
-### Step 6 — Diversity re-ranking with MMR (≈40 min)
-
-- **Concepts:** Maximal Marginal Relevance, the accuracy-versus-diversity trade-off, editorial control.
-- **Eric writes `rerank.py`:** take the model's top 50, then greedily pick 10 items maximising `λ · relevance − (1 − λ) · max similarity to the items already picked`. Similarity is genre Jaccard similarity, or item-embedding cosine as a variant. Normalise relevance scores first.
-- **Sweep and chart:** λ ∈ {1.0, 0.9, …, 0.5}. Plot Recall@10 against intra-list diversity, with coverage as labels, using matplotlib, and save it to `notes/accuracy_vs_diversity.png`.
-- **Checkpoints:**
-  - a test shows λ = 1.0 returns the plain top 10;
-  - a test shows diversity rises as λ falls on a toy example.
-- **Interview hook:** "For a public broadcaster I'd make the diversity floor an editorial decision, reported next to engagement, not a hidden model default."
-
-### Step 7 — Cold start from text (optional, ≈40 min)
-
-- **Concepts:** cold start, content-based recommendation, multilingual sentence embeddings.
-- **Setup:** MovieLens 100K has no plot descriptions, only titles, years and genres, so this step demonstrates the mechanism rather than giving strong results.
-  - Hide 50 items from training to simulate new titles.
-  - Embed "title (year), genres" with `sentence-transformers`. A multilingual model such as `paraphrase-multilingual-MiniLM-L12-v2` matters for German content.
-- **Eric writes `coldstart.py`:** recommend new items by cosine similarity to the embeddings of items the user rated ≥ 4. Compare with random choice among the new items.
-- **Interview hook:** "In a media library, new content arrives daily with no viewing data. Text embeddings of descriptions and metadata handle most of the cold start."
-
-### Step 8 — Wrap-up (≈30 min)
-
-- `uv run pytest` passes.
-- **`notes/README.md`:** what was built, the results table, the chart, what surprised him, and what he would do next at a real broadcaster (session-based recommendations, editorial rules, A/B tests, fairness across content types).
-- **Interview notes:** help Eric draft three talking points **in his own words and with his own numbers**, for example: the cost of diversity in recall points; why MSE didn't rank well; how he'd handle cold start. Save them in `notes/interview.md`. Don't invent numbers.
-- Remind Eric to report "Python week 3 done" with his headline numbers in his Study plan conversation, so his study plan and interview prep can use them.
-
-## PROGRESS.md format (you maintain it)
+Several intents can run at once, each in its own worktree with its own
+Claude Code session. One session, in the main checkout, is the
+**coordinator**.
 
 ```
-# Progress
-current step: <n, sub-step>
-last session: YYYY-MM-DD — <what was done, 1–2 lines>
-results so far: <short table or "none yet">
-open questions / things Eric found hard: <list>
-next: <the next sub-step and its checkpoint>
+npm run spawn -- <id>           # worktree ../movie-recommender-wt/<id>-<slug> on the intent's branch,
+                                # npm run setup:worktree if defined, port 5200+(id mod 100), CLAUDE.local.md brief
+npm run spawn -- <id> --remove  # after merge; refuses if unmerged, dirty or holding a link
+npm run sessions                # every worktree: status, gates, ±main, dirty, session state
+npm run sessions -- --log 30    # the raw event tail
 ```
 
-Create it in the first session with step 0 as the current step.
+- **State lives in three places, each with one owner.** Intent status and
+  gates are in `metadata.yml` on the intent's branch; `npm run sessions`
+  reads it from each worktree. Git facts (ahead/behind, uncommitted files)
+  come from git. What each session is doing is in
+  `.git/movie-recommender-sessions.jsonl`, written by the hooks in
+  `.claude/settings.json` on start, prompt, turn end, notification and end.
+  That file is never committed, and no agent writes to it by hand. It holds
+  **no prompt text**: a prompt is logged by its length only. Events are
+  filed under the session's project directory, so a session that `cd`s into
+  another worktree still shows as itself. A permission prompt or question
+  shows as `needs you`. Claude Code's idle "waiting for your input"
+  reminder shows as `idle`, but never hides a prompt still waiting on you:
+  only your next prompt, the turn ending or the session ending clears it.
+- **Only the coordinator** runs `/spawn`, `/sessions`, `/review` and
+  `/auto`, and sends "main moved, rebase" notices. The owner merges (or
+  asks the coordinator to, per "Merging"), one branch at a time, running
+  `npm run verify` on `main` after each merge.
+- **A spawned session** works only on its branch and its intent. Its
+  `CLAUDE.local.md` (gitignored, written by spawn) says which intent, branch
+  and port it has. It never edits the queue (it is generated), never
+  merges, and sets `status: in-review` when done.
+- **`/spawn` launches the implementer itself** when `metadata.yml` already
+  records the gate the type needs (`plan_approved` for feature/fix/refactor,
+  `intent_accepted` for adjustment/experiment): a background
+  `movie-recommender-implementer` agent working in the worktree. With a gate missing
+  it hands over instead. On completion the coordinator reports and offers
+  `/review`; outside an `/auto <id>` run (`.claude/skills/auto/SKILL.md`) it
+  never runs it unprompted, and it never records a gate or merges.
+- **A launched implementer is not a session in `npm run sessions`.** Hooks
+  run per session and file events under `CLAUDE_PROJECT_DIR`, so the
+  implementer files none under the worktree (its row shows `no events`) and
+  the coordinator's row reflects only the coordinator's own session.
+  Progress shows in the worktree's `status`, `dirty` and `ahead` columns
+  (the implementer commits early), and `in-review` means it finished.
+- Keep it to about three intent sessions (or launched implementers) at
+  once. Merges and reviews are serial, so more sessions mostly add rebases.
+- Spawned worktrees live outside the repo on purpose, so the project's
+  tools never pick up a nested checkout. Each worktree installs its own
+  dependencies: §1 defines `npm run setup:worktree` (for example `npm ci` or
+  `uv sync`) once the stack has any, and spawn runs it.
+
+## Architecture
+
+The principles, how each is checked and the recorded exceptions are in
+`docs/architecture.md`; this section is the module map.
+
+None yet. §1 writes this section: the modules, the boundary between pure,
+tested logic and I/O (model calls, channels, storage), and the conventions
+worth knowing before editing. When it does, it also:
+
+- narrows `CORE_CODE` in `scripts/intent-check-lib.mjs` to the modules whose
+  mistakes cost most;
+- fills in `docs/architecture.md` (layers, boundaries and how each
+  principle is enforced), narrows `BUDGETED` and `BUDGET_EXCLUDE` in
+  `scripts/size-budget-lib.mjs` to the stack's source files, and runs
+  `npm run size:baseline -- --write`;
+- names the runtime paths that owe a live check (`REVIEW-POLICY.md` →
+  "Live checks", rule 1);
+- names the paths behind the Reviewed tier's "by meaning" list (prompts,
+  user-facing output, credentials, personal data);
+- defines `npm run setup:worktree` if a fresh worktree needs dependencies
+  installed before `npm run verify` can pass.
+
+## Conventions that already apply
+
+- Model calls and external APIs are faked or recorded in tests, never called
+  live from the suite.
+- No secret, token or real user data is committed, including in fixtures
+  and logs.
+- No new dependency arrives without a line in the intent's `plan.md` saying
+  why.
