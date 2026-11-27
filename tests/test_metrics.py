@@ -45,7 +45,7 @@ def test_ndcg_hits_at_ranks_1_and_3():
     dcg = 1 + 1 / log2(4)
     idcg = 1 + 1 / log2(3) + 1 / log2(4)
     assert ndcg_at_k([1, 2, 3], {1, 3, 7, 8}, 3) == pytest.approx(dcg / idcg, abs=1e-6)
-    assert ndcg_at_k([1, 2, 3], {1, 3, 7, 8}, 3) == pytest.approx(0.703915, abs=1e-6)
+    assert ndcg_at_k([1, 2, 3], {1, 3, 7, 8}, 3) == pytest.approx(0.703918, abs=1e-6)
 
 
 def test_ndcg_ideal_uses_min_k_and_relevant():
