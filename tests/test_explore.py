@@ -155,8 +155,8 @@ def test_broken_split_markers_raise(text):
 
 
 def _rich_ratings():
-    """30 items, 20 users, unequal counts; the most rated item in train is not the most
-    rated overall (item 29 is rated by everyone, but only in the late periods)."""
+    """31 items (30 and 31 unrated), 20 users, unequal counts. The most rated item in train
+    is not the most rated overall (item 29 is rated by everyone, only in the late periods)."""
     rng = random.Random(7)
     rows = []
     for user in range(1, 21):
@@ -177,7 +177,7 @@ def baseline_block(tmp_path, monkeypatch):
     data.mkdir()
     items = [
         (i, f"Item {i} (1990)", "01-Jan-1990", [i % 5, 5 + i % 7, 12 + i % 3 * (i % 2)])
-        for i in range(1, 31)
+        for i in range(1, 32)
     ]
     write_movielens(data, ratings=_rich_ratings(), items=items)
     monkeypatch.setenv("MOVIELENS_DIR", str(data))

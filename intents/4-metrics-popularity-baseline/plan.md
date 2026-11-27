@@ -239,3 +239,14 @@ this line is the implementer's to edit. -->
   (fail in `test_baseline_prints_baseline_block` and the write tests), B3
   (`test_ranking_tie_order_with_many_items`) and M31
   (`test_render_results_markdown_exact`) each now fail without MOVIELENS_DIR.
+
+### 2026-11-27 — round 2 rework (review.md findings)
+
+- Commit: `§4: rework r2: catalogue of 31 items in the baseline fixture` (see `git log`).
+- The `baseline_block` fixture has 31 items (30 and 31 unrated), so the
+  whole-catalogue decile (4 items) differs from 30 or fewer (3). Two comments
+  in `test_baseline.py` corrected (12 unrated items; quicksort does not keep
+  ties in index order). No source change.
+- Tests without data: 172 passed, 11 skipped. Mutants X7, X8, X5, and again
+  E3, E4, E6, E10, E11, each fail in `test_baseline_prints_baseline_block`
+  (and the write tests) without MOVIELENS_DIR.
