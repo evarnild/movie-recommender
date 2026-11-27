@@ -248,3 +248,28 @@ F3 without data: exit 4, UsageError listing the wrongly skipped tests; F3 with
 `MOVIELENS_DIR` at real data: `test_conftest_skip.py::test_skipped_when_data_absent`
 fails; D1b, D2, D3: `test_data_paths.py::test_loaders_read_from_data_dir`
 fails (FileNotFoundError). Tests: 31 passed, 1 skipped without data.
+
+### 2026-11-27 — round 2 rework
+
+Commits: `0b05df6` (conftest guard and pytester cases), plus this bookkeeping
+commit.
+
+- `tests/conftest.py`: `needs_data` detection uses
+  `item.get_closest_marker("needs_data")` in both the hook and the guard. The
+  guard flags only a non-`needs_data` item carrying a `skip` marker whose
+  reason is the hook's `SKIP_REASON`, so an author's `skip(reason="other")`
+  stays legal (option (a)).
+- `tests/test_conftest_skip.py`: new pytester cases for the guard firing
+  (exit `USAGE_ERROR` and message), an author skip with another reason (exit
+  OK, passed 1 skipped 1), and a directory named `needs_data` holding an
+  unmarked test (not skipped).
+
+Mutants (backup by copy, restored by copy, full `uv run pytest`, run without
+data and with `MOVIELENS_DIR` at the main checkout's data); all killed:
+G3 (`raise` -> `pass`), G4 (`if False:`), G5 (`skipif`), G6 (`and False`):
+`test_conftest_skip.py::test_guard_fires_when_an_unmarked_test_carries_the_hook_skip`
+fails in both settings. F3 (`if True:`): without data the guard raises
+`UsageError` (exit 4); with data `test_skipped_when_data_absent` fails.
+Extra: the old `"needs_data" in item.keywords` fails
+`test_a_node_named_needs_data_is_not_a_data_test`.
+Tests: 34 passed, 1 skipped without data.
