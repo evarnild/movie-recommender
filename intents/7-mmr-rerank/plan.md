@@ -1,0 +1,192 @@
+<!-- generated-by: movie-recommender/build-plan@0.3.0 -->
+# §7 plan — Step 6: diversity re-ranking with MMR
+
+Intent: [intent.md](intent.md) · Spec: [spec.md](spec.md)
+
+Approved before any code exists. If the plan turns out wrong mid-execution,
+stop, fix the plan, and re-approve — don't push through.
+
+## Goal
+
+Add a pure `rerank.py` (min-max relevance, genre-Jaccard and cosine similarity
+matrices, greedy MMR for one user and for a set of users), an I/O `plots.py`
+(the accuracy-versus-diversity figure and its PNG writer), `render_mmr_markdown`
+in `metrics.py` and `explore --mmr`, then run the λ sweep on the BPR model's top
+50, commit `notes/accuracy_vs_diversity.png`, and write the `mmr` block and its
+honest reading into `notes/results.md`. This is every outcome bullet of the
+intent and B1–B14 of the spec.
+
+## Risks
+
+- **Built on three unmerged bases.** §4 (metrics, baseline), §5 (model,
+  training, the entry layer) and §6 (`ranking.py`, `train_bpr`, `--rank`) are
+  not merged. This plan relies on their specs and plans, not on code.
+  **Re-read every item below on `main` after §6 merges, before the implementer
+  starts, and revise this plan if any moved** (`evaluate`, `Metrics`,
+  `intra_list_diversity`, `top_k_masked`, `recommend_by_scores`, `train_bpr`,
+  `BprResult`, the model's item embedding attribute names, `explore.main`'s
+  mode group and marker pairs, the layer table).
+- **Greedy-algorithm slips that a plain example hides.** The penalty is
+  `max` over picked items (not mean or sum); the first pick has penalty 0; the
+  tie rule is the earlier candidate; `λ = 1.0` must ignore the similarity
+  matrix entirely. Toy examples: five candidates with relevance and similarity
+  chosen so that `λ = 0.5` picks a different third item than the top-3, a
+  similarity matrix that would reorder the top 10 if it were used at `λ = 1.0`,
+  a tie in the objective, and fewer candidates than `k`.
+- **Normalisation edge cases.** All scores equal (division by zero), a single
+  candidate, and two users whose scores differ only by a scale factor (same
+  list expected).
+- **Similarity direction.** Jaccard similarity vs distance sign errors flip the
+  trade-off: AC2 pins `1 − similarity` equal to the distance
+  `intra_list_diversity` computes for the same list, and AC5 shows diversity
+  rising as `λ` falls using §4's function itself (not a copy).
+- **A chart test that proves nothing.** Do not assert on pixels; assert on the
+  plotted arrays, annotation texts, labels and the PNG signature, and mutate
+  them (swap x and y, drop the coverage text).
+- **Matplotlib backend and global state.** Force `Agg` before pyplot imports in
+  `plots.py`; close figures in tests; no `plt.show()`.
+- **Binary file in git.** The PNG is committed; its bytes can differ between
+  matplotlib versions. The tests check the data behind the figure and that the
+  PNG is valid, never byte equality with the committed PNG.
+- **Honest reading.** With 69 scored users the curves are noisy; the notes must
+  say so and quote only numbers in the block. The implementer must not tune
+  `λ`, the normalisation or the model to make the curve look better.
+- **Training time.** `--mmr` trains the BPR model; unit tests use tiny injected
+  configs. Record the wall-clock time of the full run.
+- **Ruff `E,F,I,B,UP`**: fix code, no suppressions. No new dependency
+  (`matplotlib>=3.11.2` is declared at `pyproject.toml:11`).
+
+## Verified against the codebase
+
+Re-read on `main` at `696cf26`. **§4, §5 and §6 are not merged**, so
+everything about `metrics`, `baseline`, `model`, `train`, `ranking`, the entry
+layer and the new `explore` modes is cited from their specs and plans:
+
+- `src/movie_recommender/` today: `__init__.py`, `config.py`, `data.py`,
+  `explore.py`, `split.py`, `stats.py`; no `rerank.py`, `plots.py`,
+  `metrics.py`, `baseline.py`, `model.py`, `train.py` or `ranking.py`.
+- `pyproject.toml:11` — `"matplotlib>=3.11.2"` declared; `uv.lock` pins it;
+  never imported in `src/` yet.
+- `docs/architecture.md` and `tests/architecture_check.py` — `rerank` is
+  already in `LAYERS["pure"]`; `plots` is not in any layer. This plan adds
+  `plots` to the I/O line of `Modules (layer io)` and `LAYERS["io"]` (after §5
+  the file has four layers; `plots` goes under I/O).
+- `src/movie_recommender/explore.py:15-18,46-` — marker pairs and `main(argv)`
+  (modes added by §4, §5 and §6 join the same mutually exclusive group; `--mmr`
+  and `--figure` join it).
+- `tests/conftest.py`, `tests/fixtures.py`, `tests/test_explore.py`
+  (`block` and `split_block` fixtures with 20 ratings) — the patterns the new
+  tests follow.
+- From the specs (to re-read as code): §4 `Metrics`, `evaluate`,
+  `intra_list_diversity`, `relevant_by_user`, `top_decile_items`; §5
+  `MatrixFactorization` (item embedding table), `TrainConfig`; §6
+  `top_k_masked`, `recommend_by_scores`, `train_bpr`, `--rank`'s block and
+  helpers in `explore.py` for building the split, the validation `EvalSet`,
+  the trained BPR model and the evaluation inputs (the plan expects to reuse
+  them, not to rebuild them).
+- `pandas` 3.x, `numpy` 2.x, `torch>=2.15.0`, `matplotlib>=3.11.2` per
+  `pyproject.toml` / `uv.lock`. No new dependency.
+
+## Where this goes
+
+- **Modules touched:** `src/movie_recommender/explore.py` (the `--mmr` and
+  `--figure` options and the sweep wiring), `src/movie_recommender/metrics.py`
+  (`render_mmr_markdown`), `tests/architecture_check.py` and
+  `docs/architecture.md` (`plots` in the I/O layer), `README.md`, `CLAUDE.md`
+  module map.
+- **New modules:**
+  - `src/movie_recommender/rerank.py` — pure core: normalise, similarity
+    matrices, greedy MMR for one user and for a set of users.
+  - `src/movie_recommender/plots.py` — I/O layer: build the trade-off figure
+    and write it as a PNG.
+  - `tests/test_rerank.py`, `tests/test_plots.py`, `tests/test_mmr_real.py`
+    (`needs_data`); `tests/test_metrics.py` and `tests/test_explore.py` gain
+    cases.
+  - `notes/accuracy_vs_diversity.png` and the `mmr` block in `notes/results.md`.
+- **Why there:** the re-ranking is logic over arrays with no I/O (pure core,
+  principles 1, 3, 9); drawing and saving a figure is I/O, so it sits in the I/O
+  layer and never in `rerank` or `metrics` (principles 1, 2); `explore` wires
+  data, two trainings' worth of results and the report (entry layer, per §5).
+  The distance used by `intra_list_diversity` and the similarity used by the
+  penalty are the same quantity: `jaccard_similarity` is implemented once and
+  `1 − similarity` is asserted equal to §4's distance by test (principle 4);
+  if §4 exposes a Jaccard helper, `rerank` reuses it instead of re-deriving it
+  (principle 5), recorded in Progress.
+- **Budget lines:** None.
+
+## Subtasks
+
+Each ends with `npm run verify` green and a commit `§7: <what>`.
+
+1. **Relevance and similarity** (B1–B3): tests first (`test_rerank.py`: AC1–AC3),
+   then `normalise_scores`, `jaccard_similarity`, `cosine_similarity`.
+2. **Greedy MMR** (B4–B7): tests first (AC4–AC7, including the AC5 diversity
+   check against §4's `intra_list_diversity`), then `mmr_rerank` and
+   `rerank_users`, with the I2–I4 code comments.
+3. **The report** (B10): test first (AC8, exact string), then
+   `render_mmr_markdown`.
+4. **The figure** (B11): tests first (`test_plots.py`: AC9), then `plots.py`;
+   register `plots` in the layer table and `docs/architecture.md` (AC13).
+5. **`explore --mmr`** (B8, B9, B12): tests first (`test_explore.py`: AC10, small
+   injected configs, the PNG written, mutual exclusion), then the mode and the
+   sweep wiring reusing §6's helpers; README and `CLAUDE.md`.
+6. **Real data and notes** (B13, B14, AC11, AC12): `tests/test_mmr_real.py`
+   (`needs_data`), run once with `MOVIELENS_DIR` set to the main checkout's
+   data; run the full `explore --mmr --write notes/results.md`; commit the PNG;
+   write the hand-written section plainly, quoting only numbers in the block;
+   record the wall-clock time in Progress.
+
+## Tests
+
+| Behaviour | Test that fails if the line is mutated |
+| --- | --- |
+| B1 | AC1: hand values; all equal gives 1.0 each; one element 1.0 |
+| B2 | AC2: hand Jaccard fractions, symmetry, unit diagonal, empty union 1.0, `1 − sim` equals `intra_list_diversity` distances |
+| B3 | AC3: parallel 1, orthogonal 0, hand fraction, zero vector |
+| B4 greedy pick | AC4: hand-computed order at `λ = 0.5` differing from the top-3; `max` not mean/sum; tie to the earlier candidate |
+| B5 `λ = 1.0` | AC4: equals the first `k` candidates even with a reordering similarity matrix; first pick at `λ < 1` is the top relevance |
+| B6 errors | AC6: each `ValueError` |
+| B7 users | AC7: per-user lists, per-user normalisation (scaled scores give the same list) |
+| checkpoint | AC5: diversity strictly higher at `λ = 0.5` than `1.0`, non-decreasing as `λ` falls |
+| B10 text | AC8: exact string, signed one-decimal recall change, `+0.0` at `λ = 1.0` |
+| B11 figure | AC9: line data, annotation texts, labels, legend, `Agg` backend, PNG signature, folder created |
+| B12 | AC10: markers, PNG, idempotent, other blocks untouched, mutual exclusion |
+| B8–B9 real | AC11: six `λ` per similarity, `λ = 1.0` equals §6's BPR row, metrics in `[0,1]`, genre diversity rises, lists of 10 warm unseen items |
+| B13–B14 | AC12: block equals generated output; PNG valid; prose checked in review |
+| layering | AC13: `test_architecture` over the real tree |
+
+Network and model calls: none.
+
+## Validation
+
+- `npm run verify` green.
+- `npm run check:intent` PASS (or only the owed live check before the owner
+  records it).
+- With `MOVIELENS_DIR` set to the real data: `uv run pytest -q` passes with the
+  `needs_data` tests running.
+- Live check (owed: `explore.py` gains a mode and the chart is a visual output).
+  Owner steps, from the main checkout after merge (or the worktree with
+  `MOVIELENS_DIR`): `uv run python -m movie_recommender.explore --mmr`, open
+  `notes/accuracy_vs_diversity.png`, compare the printed block with the `mmr`
+  block in `notes/results.md`, rerun and see the same numbers. You should see
+  two curves (genre and embedding), six markers each from `λ = 1.0` to `0.5`
+  labelled with coverage and `λ`, recall falling and diversity rising as `λ`
+  falls, and a hand-written reading that matches the table.
+
+## Assumptions I made
+
+- `rerank_users` takes already-built candidate lists and scores, so the pure
+  module never needs the model or the dataset.
+- The embedding variant uses the BPR model's item embedding table through
+  whatever attribute §5's `MatrixFactorization` exposes; if the name differs
+  from the spec's reading, the implementer follows the code.
+- `--figure` defaults to `notes/accuracy_vs_diversity.png` relative to the
+  repository root; tests pass a `tmp_path` instead.
+- If §4's, §5's or §6's real code differs from the specs as read here, the
+  coordinator revises this plan before the implementer starts.
+
+## Progress
+
+<!-- The implementer appends here, one entry per phase: date, commits, what
+shipped, test counts, anything that diverged from the plan. Nothing above
+this line is the implementer's to edit. -->
