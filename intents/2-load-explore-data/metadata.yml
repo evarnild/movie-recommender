@@ -12,8 +12,8 @@ live_checked:
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-27 by-agent    # owner: "a /auto 2"
-auto_round: 1
-auto_stopped: decision needed
+auto_round: 2
+auto_stopped:
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from
