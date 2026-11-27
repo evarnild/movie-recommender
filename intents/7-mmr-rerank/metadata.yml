@@ -5,7 +5,7 @@ type: feature
 status: draft
 title: Step 6: diversity re-ranking with MMR
 review_tier:
-intent_accepted:
+intent_accepted: 2026-11-27 by-agent    # owner: "accept 7"
 spec_accepted:
 plan_approved:
 live_checked:
