@@ -198,3 +198,60 @@ Network and model calls: none.
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### Phase 1 (2026-11-27): subtasks 1-6
+
+Commits: `45ab83e` (fixtures, loaders, `Dataset`, `build_dataset`,
+`load_dataset`; `tests/test_data_paths.py` replaced by
+`test_load_dataset_reads_from_data_dir` in `tests/test_data.py`, same
+assertions carried over, none weakened, plus a missing-file test per file), the
+stats/explore/layer-table commit, and the real-data test and `notes/data.md`
+commit (`git log` has the hashes).
+
+Shipped: B1-B13. `tests/fixtures.py` (non-contiguous ids, shuffled order, a
+latin-1 `Café` title, a blank date, an unrated item), `test_data.py`,
+`test_stats.py`, `test_explore.py`, `test_data_real.py` (`needs_data`),
+`notes/data.md` (block generated, paragraph hand-written, quoting only numbers
+in the block). `stats.py` uses a `Protocol` and does not import `data`.
+
+Tests: `npm run verify` 77 passed, 3 skipped (needs_data, data absent); with
+`MOVIELENS_DIR` at the main checkout's data: 80 passed, 0 skipped
+(943 / 1,682 / 100,000 confirmed).
+
+Divergences from the plan:
+- `explore` (io) must import `data` (io), which the layer table forbids
+  (io -> io). Recorded as an exception in `docs/architecture.md` ("Recorded
+  exceptions") and as `ALLOWED_EXCEPTIONS = {("explore", "data")}` in
+  `tests/architecture_check.py`; tests added that other io -> io imports, and
+  `stats` -> `data` (plain or under `TYPE_CHECKING`), still fail.
+- `DataSummary` gained `top_decile_items` (the decile size, shown in the table
+  and asserted for the ceil rule).
+- `summarize` raises `ValueError` on an empty ratings frame.
+- The decile size uses integer ceil, (exact for any n).
+- Mutants run (all killed except two equivalent ones): u.data, u.genre and
+  u.item path swaps (D1b, D2, D3), latin-1 -> utf-8, unsorted ids, items sorted
+  by title, rating range, genre dtype, default dir, floor decile, sparsity
+  sign, splice newline. Survivor: stable -> quicksort tie-break in `summarize`
+  (equivalent: the share is the same whichever tied item is picked).
+
+### Phase 2 (2026-11-27): review round 1 rework
+
+Commits: the `§2: rework r1: ...` commit (module map, tests, wording, README)
+and this Progress entry. The recorded exception `("explore", "data")` is kept
+as is (owner's choice).
+
+Shipped: CLAUDE.md module map lists `stats` and `explore` and names the one
+exception; S10 test (a rating value never given counts 0); D17 and D38 tests
+(float `user_id`, `item_id`, `rating`, `timestamp` in ratings and float
+`item_id` in items raise `ValueError` naming the column); E11 (no `\r\n` in the
+written file); the false float-`ceil` claim removed (here and in the code and
+test comments); the two tie tests renamed to claim only that the share is the
+same whichever tied item is taken; README command line for `explore --write`.
+
+Tests: `npm run verify` 83 passed, 3 skipped (data absent).
+
+Mutants (each fails now): S10 `get(r, 1)` fails
+`test_rating_value_never_given_counts_zero`; D17 `if False:` fails
+`test_error_float_items_item_id`; D38 `for column in ["rating"]` fails
+`test_error_float_ratings_column[user_id]`, `[item_id]`, `[timestamp]`; E11
+dropping `newline="\n"` fails `test_write_creates_file_with_markers`.

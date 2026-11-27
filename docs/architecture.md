@@ -21,19 +21,19 @@ principles as the project needs; reviews cite them by number.
 ## Layers and dependencies
 
 1. **The core stays pure.** The pure core (`split`, `metrics`, `baseline`,
-   `rerank`, `model`, under `src/movie_recommender/`) takes arrays, tensors
+   `rerank`, `model`, `stats`, under `src/movie_recommender/`) takes arrays, tensors
    and dataframes and returns the same. It never imports `os`, `pathlib`,
    `shutil`, `requests`, `urllib`, `sentence_transformers` or
    `huggingface_hub`, never calls `torch.save` or `torch.load`, and never
-   imports `data`, `train` or `coldstart`. *Enforced* by
+   imports `data`, `train`, `coldstart` or `explore`. *Enforced* by
    `tests/test_architecture.py`.
 2. **Dependencies point one way.** Three layers, bottom up, and a module
    imports only from layers below it (the pure core may also import its own
    layer). *Enforced* by `tests/test_architecture.py`.
 
    Modules (layer config): `config`
-   Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`
-   Modules (layer io): `data`, `train`, `coldstart`
+   Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`
+   Modules (layer io): `data`, `train`, `coldstart`, `explore`
 
    `config` holds paths only and imports nothing from the project. The I/O
    and orchestration layer reads dataset files (`data`), sets seeds and writes
@@ -84,4 +84,4 @@ principles as the project needs; reviews cite them by number.
 
 | Exception | Principle | Reason |
 | --- | --- | --- |
-| (none yet) | | |
+| `explore` (io) imports `data` (io) | 2 | `explore` is the command that wires `data` to `stats`; it has no other home. The checker lists this one pair (`ALLOWED_EXCEPTIONS`); any other io-to-io import still fails. |
