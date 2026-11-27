@@ -2,7 +2,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from movie_recommender.split import RELEVANT_MIN_RATING, evaluation_set, time_split
+from movie_recommender.split import (
+    RELEVANT_MIN_RATING,
+    evaluation_set,
+    render_split_markdown,
+    time_split,
+)
 
 
 def make(timestamps):
@@ -157,3 +162,58 @@ def test_counts_each_on_its_own_line():
     assert ev.n_relevant_raw == 8
     assert ev.n_relevant_dropped == 4
     assert ev.n_users_without_relevant == 1
+
+
+DAY = 86_400
+
+
+def test_render_split_markdown_exact():
+    # 20 ratings, one per day starting 2000-01-01 UTC (timestamp 946684800).
+    base = 946_684_800
+    ratings = pd.DataFrame(
+        {
+            "user_idx": [0, 1] * 10,
+            "item_idx": list(range(20)),
+            "rating": [5] * 20,
+            "timestamp": [base + i * DAY for i in range(20)],
+        }
+    )
+    s = time_split(ratings)
+    out = render_split_markdown(s, evaluation_set(s.val, s.train), evaluation_set(s.test, s.train))
+    assert out == (
+        "| Period | Ratings | Share | First day (UTC) | Last day (UTC) |\n"
+        "| --- | ---: | ---: | --- | --- |\n"
+        "| Train | 16 | 80.0% | 2000-01-01 | 2000-01-16 |\n"
+        "| Validation | 2 | 10.0% | 2000-01-17 | 2000-01-18 |\n"
+        "| Test | 2 | 10.0% | 2000-01-19 | 2000-01-20 |\n"
+        "\n"
+        "Validation, against train:\n"
+        "\n"
+        "| Measure | Value |\n"
+        "| --- | ---: |\n"
+        "| Ratings | 2 |\n"
+        "| Users | 2 |\n"
+        "| Users not in train | 0 |\n"
+        "| Items | 2 |\n"
+        "| Items not in train | 2 |\n"
+        "| Ratings by a user or on an item not in train | 2 |\n"
+        "| Ratings of 4 or more | 2 |\n"
+        "| of which dropped (user or item not in train) | 2 |\n"
+        "| Users in train with no relevant rating left | 2 |\n"
+        "| Users scored | 0 |\n"
+        "\n"
+        "Test, against train:\n"
+        "\n"
+        "| Measure | Value |\n"
+        "| --- | ---: |\n"
+        "| Ratings | 2 |\n"
+        "| Users | 2 |\n"
+        "| Users not in train | 0 |\n"
+        "| Items | 2 |\n"
+        "| Items not in train | 2 |\n"
+        "| Ratings by a user or on an item not in train | 2 |\n"
+        "| Ratings of 4 or more | 2 |\n"
+        "| of which dropped (user or item not in train) | 2 |\n"
+        "| Users in train with no relevant rating left | 2 |\n"
+        "| Users scored | 0 |\n"
+    )

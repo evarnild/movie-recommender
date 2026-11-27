@@ -9,6 +9,7 @@ from fractions import Fraction
 from math import ceil
 
 import numpy as np
+import pandas as pd
 from pandas import DataFrame
 
 
@@ -113,3 +114,40 @@ def evaluation_set(period: DataFrame, train: DataFrame) -> EvalSet:
         n_relevant_dropped=int((liked & cold).sum()),
         n_users_without_relevant=int(len(np.setdiff1d(warm_users, users))),
     )
+
+
+def _day(timestamp: int) -> str:
+    return pd.to_datetime(int(timestamp), unit="s", utc=True).strftime("%Y-%m-%d")
+
+
+def _eval_table(title: str, ev: EvalSet) -> list[str]:
+    return [
+        f"{title}, against train:",
+        "",
+        "| Measure | Value |",
+        "| --- | ---: |",
+        f"| Ratings | {ev.n_ratings:,} |",
+        f"| Users | {ev.n_users_in_period:,} |",
+        f"| Users not in train | {ev.n_users_cold:,} |",
+        f"| Items | {ev.n_items_in_period:,} |",
+        f"| Items not in train | {ev.n_items_cold:,} |",
+        f"| Ratings by a user or on an item not in train | {ev.n_ratings_cold:,} |",
+        f"| Ratings of {RELEVANT_MIN_RATING} or more | {ev.n_relevant_raw:,} |",
+        f"| of which dropped (user or item not in train) | {ev.n_relevant_dropped:,} |",
+        f"| Users in train with no relevant rating left | {ev.n_users_without_relevant:,} |",
+        f"| Users scored | {len(ev.users):,} |",
+    ]
+
+
+def render_split_markdown(split: Split, val_eval: EvalSet, test_eval: EvalSet) -> str:
+    periods = (("Train", split.train), ("Validation", split.val), ("Test", split.test))
+    total = sum(len(p) for _, p in periods)
+    lines = [
+        "| Period | Ratings | Share | First day (UTC) | Last day (UTC) |",
+        "| --- | ---: | ---: | --- | --- |",
+    ]
+    for name, p in periods:
+        first, last = _day(p["timestamp"].min()), _day(p["timestamp"].max())
+        lines.append(f"| {name} | {len(p):,} | {len(p) / total * 100:.1f}% | {first} | {last} |")
+    lines += ["", *_eval_table("Validation", val_eval), "", *_eval_table("Test", test_eval)]
+    return "\n".join(lines) + "\n"
