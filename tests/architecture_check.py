@@ -80,10 +80,7 @@ def check_source(module: str, source: str) -> list[str]:
                     torch_aliases.add(alias.asname or "torch")
         for target in _project_targets(node):
             target_layer = layer_of(target)
-            if (
-                target_layer is not None
-                and target_layer not in ALLOWED_PROJECT[layer]
-            ):
+            if target_layer is not None and target_layer not in ALLOWED_PROJECT[layer]:
                 violations.append(f"{module} ({layer}) imports {target} ({target_layer})")
         if layer == "pure":
             names: list[str] = []

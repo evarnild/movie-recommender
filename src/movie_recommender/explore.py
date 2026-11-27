@@ -4,6 +4,7 @@ python -m movie_recommender.explore
 python -m movie_recommender.explore --write notes/data.md
 python -m movie_recommender.explore --split --write notes/split.md
 python -m movie_recommender.explore --baseline --write notes/results.md
+python -m movie_recommender.explore --train --write notes/results.md
 """
 
 import argparse
@@ -12,6 +13,7 @@ from pathlib import Path
 from pandas import DataFrame
 
 from movie_recommender.baseline import recommend_popular
+from movie_recommender.config import checkpoint_dir
 from movie_recommender.data import Dataset, load_dataset
 from movie_recommender.metrics import (
     evaluate,
@@ -26,7 +28,8 @@ from movie_recommender.split import (
     render_split_markdown,
     time_split,
 )
-from movie_recommender.stats import render_markdown, summarize
+from movie_recommender.stats import render_markdown, render_mf_markdown, summarize
+from movie_recommender.train import TrainConfig, train_mf
 
 BEGIN = "<!-- explore:begin -->"
 END = "<!-- explore:end -->"
@@ -34,6 +37,8 @@ SPLIT_BEGIN = "<!-- split:begin -->"
 SPLIT_END = "<!-- split:end -->"
 BASELINE_BEGIN = "<!-- baseline:begin -->"
 BASELINE_END = "<!-- baseline:end -->"
+MF_BEGIN = "<!-- mf:begin -->"
+MF_END = "<!-- mf:end -->"
 K = 10  # the cut-off of the results table (validation only, never test)
 
 
@@ -82,7 +87,22 @@ def baseline_block(dataset: Dataset) -> str:
     return render_results_markdown(metrics, K, val)
 
 
-def main(argv: list[str] | None = None) -> int:
+def mf_block(dataset: Dataset, config: TrainConfig, checkpoint_path: Path) -> str:
+    """Train on the train period, early-stop on validation; the test period is never read."""
+    split = time_split(dataset.ratings)
+    result = train_mf(
+        split.train, split.val, dataset.n_users, dataset.n_items, config, checkpoint_path
+    )
+    return render_mf_markdown(result)
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    train_config: TrainConfig | None = None,
+    checkpoint_path: Path | None = None,
+) -> int:
+    """`train_config` and `checkpoint_path` are for tests (no command-line flags)."""
     parser = argparse.ArgumentParser(prog="movie_recommender.explore", description=__doc__)
     parser.add_argument("--write", type=Path, help="write the block between the markers in FILE")
     mode = parser.add_mutually_exclusive_group()
@@ -91,6 +111,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     mode.add_argument(
         "--baseline", action="store_true", help="report the popularity baseline on validation"
+    )
+    mode.add_argument(
+        "--train",
+        action="store_true",
+        help="train the matrix factorisation, report validation RMSE",
     )
     args = parser.parse_args(argv)
 
@@ -102,6 +127,11 @@ def main(argv: list[str] | None = None) -> int:
     elif args.baseline:
         block = baseline_block(dataset)
         begin, end = BASELINE_BEGIN, BASELINE_END
+    elif args.train:
+        block = mf_block(
+            dataset, train_config or TrainConfig(), checkpoint_path or checkpoint_dir() / "mf.pt"
+        )
+        begin, end = MF_BEGIN, MF_END
     else:
         block = render_markdown(summarize(dataset))
         begin, end = BEGIN, END

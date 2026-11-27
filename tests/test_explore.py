@@ -3,6 +3,7 @@ import random
 import pytest
 from fixtures import write_movielens
 
+from movie_recommender import explore as explore_module
 from movie_recommender.baseline import recommend_popular
 from movie_recommender.data import load_dataset
 from movie_recommender.explore import (
@@ -10,6 +11,8 @@ from movie_recommender.explore import (
     BASELINE_END,
     BEGIN,
     END,
+    MF_BEGIN,
+    MF_END,
     SPLIT_BEGIN,
     SPLIT_END,
     main,
@@ -22,7 +25,8 @@ from movie_recommender.metrics import (
     top_decile_items,
 )
 from movie_recommender.split import evaluation_set, render_split_markdown, time_split
-from movie_recommender.stats import render_markdown, summarize
+from movie_recommender.stats import render_markdown, render_mf_markdown, summarize
+from movie_recommender.train import TrainConfig, load_model, train_mf
 
 
 @pytest.fixture
@@ -239,3 +243,88 @@ def test_split_and_baseline_together_are_rejected(capsys):
         main(["--split", "--baseline"])
     assert raised.value.code == 2
     assert "not allowed with" in capsys.readouterr().err
+
+
+# --- --train (the matrix-factorisation block) ---
+
+TINY = TrainConfig(dim=2, lr=0.05, weight_decay=0.0, batch_size=8, max_epochs=2, patience=3)
+
+
+@pytest.fixture
+def mf_data(tmp_path, monkeypatch):
+    data = tmp_path / "ml"
+    data.mkdir()
+    items = [10, 20, 30, 40]
+    ratings = [(1 + i % 5, items[i % 4], 1 + i % 3 + 2, 881250000 + i * 100) for i in range(20)]
+    write_movielens(data, ratings=ratings)
+    monkeypatch.setenv("MOVIELENS_DIR", str(data))
+    dataset = load_dataset(data)
+    split = time_split(dataset.ratings)
+    expected = render_mf_markdown(
+        train_mf(
+            split.train,
+            split.val,
+            dataset.n_users,
+            dataset.n_items,
+            TINY,
+            tmp_path / "expected.pt",
+        )
+    )
+    return expected, split
+
+
+def test_train_prints_mf_block_and_writes_checkpoint(mf_data, tmp_path, capsys):
+    expected, _ = mf_data
+    ckpt = tmp_path / "ck" / "mf.pt"
+    assert main(["--train"], train_config=TINY, checkpoint_path=ckpt) == 0
+    assert capsys.readouterr().out == expected
+    assert load_model(ckpt) is not None
+
+
+def test_train_write_uses_mf_markers_and_is_idempotent(mf_data, tmp_path):
+    expected, _ = mf_data
+    target = tmp_path / "notes" / "results.md"
+    ckpt = tmp_path / "mf.pt"
+    assert main(["--train", "--write", str(target)], train_config=TINY, checkpoint_path=ckpt) == 0
+    first = target.read_bytes()
+    assert target.read_text(encoding="utf-8") == f"{MF_BEGIN}\n{expected}{MF_END}\n"
+    assert b"\r\n" not in first
+    main(["--train", "--write", str(target)], train_config=TINY, checkpoint_path=ckpt)
+    assert target.read_bytes() == first
+
+
+def test_train_write_keeps_outside_text_and_other_blocks(mf_data, tmp_path):
+    expected, _ = mf_data
+    target = tmp_path / "both.md"
+    target.write_text(
+        f"# T\n\n{BASELINE_BEGIN}\nBASE\n{BASELINE_END}\n\nmine\n\n"
+        f"{MF_BEGIN}\nSTALE\n{MF_END}\n\n{SPLIT_BEGIN}\nSPLIT\n{SPLIT_END}\n\nend\n",
+        encoding="utf-8",
+    )
+    main(["--train", "--write", str(target)], train_config=TINY, checkpoint_path=tmp_path / "m.pt")
+    assert target.read_text(encoding="utf-8") == (
+        f"# T\n\n{BASELINE_BEGIN}\nBASE\n{BASELINE_END}\n\nmine\n\n"
+        f"{MF_BEGIN}\n{expected}{MF_END}\n\n{SPLIT_BEGIN}\nSPLIT\n{SPLIT_END}\n\nend\n"
+    )
+
+
+def test_train_gets_train_and_validation_frames_only(mf_data, tmp_path, monkeypatch):
+    _, split = mf_data
+    seen = {}
+    real = explore_module.train_mf
+
+    def spy(train, val, *args):
+        seen["train"], seen["val"] = train, val
+        return real(train, val, *args)
+
+    monkeypatch.setattr(explore_module, "train_mf", spy)
+    main(["--train"], train_config=TINY, checkpoint_path=tmp_path / "m.pt")
+    assert seen["train"].equals(split.train) and seen["val"].equals(split.val)
+    assert len(split.test) > 0
+
+
+@pytest.mark.parametrize("other", ["--split", "--baseline"])
+def test_train_is_mutually_exclusive_with_other_modes(other):
+    with pytest.raises(SystemExit) as exc:
+        main(["--train", other])
+    assert exc.value.code == 2
