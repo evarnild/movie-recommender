@@ -1,0 +1,29 @@
+from pathlib import Path
+
+from movie_recommender.config import data_dir
+
+
+def test_env_var_wins(monkeypatch, tmp_path):
+    monkeypatch.setenv("MOVIELENS_DIR", str(tmp_path))
+    assert data_dir() == tmp_path
+
+
+def test_unset_gives_default(monkeypatch):
+    monkeypatch.delenv("MOVIELENS_DIR", raising=False)
+    result = data_dir()
+    assert result.parts[-2:] == ("data", "ml-100k")
+    assert (result.parent.parent / "pyproject.toml").is_file()
+
+
+def test_empty_gives_default(monkeypatch):
+    monkeypatch.delenv("MOVIELENS_DIR", raising=False)
+    default = data_dir()
+    monkeypatch.setenv("MOVIELENS_DIR", "")
+    assert data_dir() == default
+
+
+def test_missing_dir_does_no_io(monkeypatch, tmp_path):
+    missing = tmp_path / "nope"
+    monkeypatch.setenv("MOVIELENS_DIR", str(missing))
+    assert data_dir() == Path(missing)
+    assert not missing.exists()
