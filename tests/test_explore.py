@@ -1,3 +1,5 @@
+import random
+
 import pytest
 from fixtures import write_movielens
 
@@ -152,17 +154,37 @@ def test_broken_split_markers_raise(text):
         splice_block(text, "B\n", SPLIT_BEGIN, SPLIT_END)
 
 
+def _rich_ratings():
+    """30 items, 20 users, unequal counts; the most rated item in train is not the most
+    rated overall (item 29 is rated by everyone, but only in the late periods)."""
+    rng = random.Random(7)
+    rows = []
+    for user in range(1, 21):
+        for item in range(1, 29):
+            if rng.random() < 0.45 - item * 0.012:  # lower ids are more popular
+                rows.append((user, item, rng.randint(1, 5), rng.randint(0, 1000)))
+    rows.sort(key=lambda r: r[3])
+    last = rows[-1][3]
+    rows = [(u, i, r, 881250000 + t) for u, i, r, t in rows]
+    for user in range(1, 21):
+        rows.append((user, 29, 4 + user % 2, 881250000 + last + 10 + user))
+    return rows
+
+
 @pytest.fixture
 def baseline_block(tmp_path, monkeypatch):
     data = tmp_path / "ml"
     data.mkdir()
-    items = [10, 20, 30, 40]
-    ratings = [(1 + i % 5, items[i % 4], 1 + i % 3 + 2, 881250000 + i * 100) for i in range(20)]
-    write_movielens(data, ratings=ratings)
+    items = [
+        (i, f"Item {i} (1990)", "01-Jan-1990", [i % 5, 5 + i % 7, 12 + i % 3 * (i % 2)])
+        for i in range(1, 31)
+    ]
+    write_movielens(data, ratings=_rich_ratings(), items=items)
     monkeypatch.setenv("MOVIELENS_DIR", str(data))
     dataset = load_dataset(data)
     s = time_split(dataset.ratings)
     val = evaluation_set(s.val, s.train)
+    assert len(val.users) >= 2  # the fixture must score users
     recs = recommend_popular(s.train, val.users, 10, dataset.n_items)
     metrics = evaluate(
         recs,

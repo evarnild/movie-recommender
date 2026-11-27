@@ -56,6 +56,8 @@ def intra_list_diversity(recommended: Sequence[int], genres: np.ndarray, k: int)
 
 def popularity_share(recommended: Sequence[int], popular: Collection[int], k: int) -> float:
     top = recommended[:k]
+    # A short list is divided by its own length, not by k (no padding, per the spec);
+    # nothing changes when every list has k items.
     if len(top) == 0:
         return 0.0
     return sum(1 for item in top if item in popular) / len(top)

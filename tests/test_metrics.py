@@ -261,7 +261,7 @@ def test_decile_returns_plain_ints():
 def test_render_results_markdown_exact():
     eval_set = EvalSet(
         relevant=pd.DataFrame({"user_idx": [], "item_idx": []}),
-        users=np.arange(1234),
+        users=np.arange(999),
         n_ratings=0,
         n_users_in_period=0,
         n_items_in_period=0,

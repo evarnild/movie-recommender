@@ -225,3 +225,17 @@ this line is the implementer's to edit. -->
   `metrics` imports `baseline` (pure to pure). `stats.summarize` is not
   changed: its decile agrees by definition (stable argsort, integer ceil);
   AC11 pins 169 items. `K = 10` is a constant in `explore.py`.
+
+### 2026-11-27 — round 1 rework (review.md findings)
+
+- Commit: `§4: rework r1: pin baseline_block wiring, tie order, decile agreement` (see `git log`).
+- `test_explore.py` baseline fixture is now 30 items, 20 users, unequal
+  counts, mixed genres, an item that is most rated overall but not in train;
+  `test_baseline.py` gains a 20-item tie-order test; `test_stats.py` pins
+  `summarize.top_decile_share` against `top_decile_items`; the render test
+  uses an `EvalSet.users` length different from `n_users`; one-line comment on
+  `popularity_share`.
+- Tests without data: 172 passed, 11 skipped. Mutants E3, E4, E6, E10, E11
+  (fail in `test_baseline_prints_baseline_block` and the write tests), B3
+  (`test_ranking_tie_order_with_many_items`) and M31
+  (`test_render_results_markdown_exact`) each now fail without MOVIELENS_DIR.

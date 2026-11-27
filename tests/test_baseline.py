@@ -71,3 +71,11 @@ def test_recommend_keys_are_plain_ints():
 def test_recommend_rejects_non_positive_k():
     with pytest.raises(ValueError, match="k"):
         recommend_popular(TRAIN, np.array([0]), 0, 6)
+
+
+def test_ranking_tie_order_with_many_items():
+    # 20 items, every third rated once: ties among 7 rated items and 13 unrated.
+    # NumPy's default sort is only stable up to 16 elements, so this needs kind="stable".
+    train = frame([(0, item) for item in range(0, 20, 3)] + [(1, 5), (2, 5)])
+    expected = [5] + [0, 3, 6, 9, 12, 15, 18] + [i for i in range(20) if i % 3 != 0 and i != 5]
+    assert popularity_ranking(train, 20).tolist() == expected
