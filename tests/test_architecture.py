@@ -1,6 +1,9 @@
 import re
 from pathlib import Path
 
+import pytest
+from architecture_check import LAYERS, check_source
+
 ABSOLUTE_PATH = re.compile(r"[A-Za-z]:[/\\]")
 SRC = Path(__file__).resolve().parents[1] / "src"
 
@@ -16,3 +19,62 @@ def test_no_absolute_paths():
         str(p) for p in SRC.rglob("*.py") if ABSOLUTE_PATH.search(p.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+# --- import layering (architecture.md principles 1 and 2) ---
+
+ARCH_DOC = Path(__file__).resolve().parents[1] / "docs" / "architecture.md"
+PACKAGE_DIR = SRC / "movie_recommender"
+
+
+def test_compliant_snippets_pass():
+    assert check_source("metrics", "import numpy as np\nfrom . import config\n") == []
+    assert check_source("data", "from movie_recommender.config import data_dir\nimport os\n") == []
+    assert check_source("train", "from . import metrics\nimport torch\ntorch.save(1, 'x')\n") == []
+    assert check_source("config", "import os\nfrom pathlib import Path\n") == []
+
+
+@pytest.mark.parametrize(
+    ("module", "source"),
+    [
+        ("metrics", "import pathlib\n"),
+        ("metrics", "from os import path\n"),
+        ("split", "import urllib.request\n"),
+        ("model", "import sentence_transformers\n"),
+        ("rerank", "from huggingface_hub import hf_hub_download\n"),
+        ("baseline", "import shutil\n"),
+        ("metrics", "import requests\n"),
+        ("metrics", "from movie_recommender import data\n"),
+        ("metrics", "from movie_recommender.data import load_ratings\n"),
+        ("metrics", "from .train import fit\n"),
+        ("metrics", "from . import coldstart\n"),
+        ("config", "from movie_recommender import metrics\n"),
+        ("config", "import movie_recommender.data\n"),
+        ("data", "from movie_recommender import train\n"),
+        ("data", "from .train import fit\n"),
+        ("model", "import torch\ntorch.load('m.pt')\n"),
+        ("model", "import torch as t\nt.save(1, 'm.pt')\n"),
+        ("model", "from torch import save\n"),
+        ("mystery", "import numpy\n"),
+    ],
+)
+def test_violations_are_caught(module, source):
+    assert check_source(module, source) != []
+
+
+def test_real_tree_is_compliant():
+    problems = []
+    for path in sorted(PACKAGE_DIR.glob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        problems += check_source(path.stem, path.read_text(encoding="utf-8"))
+    assert problems == []
+
+
+def test_doc_layer_table_matches_checker():
+    documented = {}
+    for line in ARCH_DOC.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^\s*Modules \(layer (\w+)\): (.*)$", line)
+        if match:
+            documented[match.group(1)] = tuple(re.findall(r"`(\w+)`", match.group(2)))
+    assert documented == LAYERS
