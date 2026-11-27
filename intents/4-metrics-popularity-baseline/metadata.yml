@@ -2,14 +2,14 @@
 id: 4
 slug: metrics-popularity-baseline
 type: feature
-status: in-review
+status: done
 title: Step 3: evaluation metrics and popularity baseline
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 4"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
 plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 4" (auto_authorized 2026-11-27); plan revised after §3 merged
 live_checked: 2026-11-27 by-agent    # owner: "live checked 4"
-merged:
+merged: a0c58c1    # 2026-11-27, merged by Claude on the owner's explicit request in chat
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-27 by-agent    # owner: "/auto 4"
 auto_round: 3
