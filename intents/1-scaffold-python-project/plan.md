@@ -183,3 +183,46 @@ Network and model calls: none. No test reads real data except the
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-11-27 — all seven subtasks
+
+Commits: `e0fa684` (subtasks 1-3: tooling, `config.data_dir`, `needs_data`),
+`21f9fc4` (4: architecture checker and doc layer list), `5a8b864` (5: kit
+narrowing and fixture repair), `9d7bf3f` (6: policy and docs), plus the final
+bookkeeping commit.
+
+Shipped: ruff (dev group) and pytest config in `pyproject.toml`; `lint:py`,
+`test:py`, `setup:worktree` and the three-step `verify`; `config.data_dir()`
+with `data.py` using it; `tests/conftest.py` skip logic with a subprocess test
+of skip and no-skip; `tests/architecture_check.py` (pure `ast` checker) and
+`tests/test_architecture.py`; principles 1 and 2 in `docs/architecture.md`
+with a `Modules (layer X): ...` list the doc/checker test parses;
+`CORE_CODE`, `BUDGETED`; REVIEW-POLICY, CLAUDE.md, README, tutor-brief banner,
+PROGRESS line; `.gitignore`, `notes/.gitkeep`.
+
+Tests: pytest 30 passed, 1 skipped without data (31 passed with
+`MOVIELENS_DIR` at the main checkout's data, 100,000 lines asserted); kit
+tests 373 pass.
+
+Subtask 7 (plant, run, remove): a failing pytest test planted in `tests/` ->
+`npm run verify` exit 1 after the 373 kit tests ran; an unused import (F401)
+planted in `tests/` -> exit 1 at `lint:py`, pytest never started. Planted
+files removed, `git status` clean.
+
+Divergences:
+- Subtasks 1 and 2 are one commit (pytest with no tests exits 5).
+- Kit fixtures repaired, assertions unchanged in meaning: `size-budget-lib.test.mjs`
+  and `check-intent.test.mjs` now use `src/movie_recommender/*.py` paths (and
+  the end-to-end branch adds `tests/test_big.py`, since core code now routes
+  without a test change); `intent-check-lib.test.mjs` and `deliver.test.mjs`
+  use a `src/movie_recommender/*.py` core path. The old `isBudgeted` examples
+  for ts/go/scripts files became "not budgeted" cases.
+- Architecture rule detail: `config` may import `os`/`pathlib` (it owns paths);
+  the I/O and torch.save/load bans apply to the pure core only. `data` importing
+  `train` is rejected because the I/O layer may import only config and the pure
+  core. A module in `src/movie_recommender/` that is not in the layer table
+  fails the test (`__init__.py` excepted).
+- `tests/conftest.py` relies on `addopts = "-p pytester"` in `pyproject.toml`
+  for the skip-logic test (pytester plugin).
+- `data.py`: the unused `Series` import was dropped (F401) and the file was
+  reformatted for ruff; loading logic is unchanged.

@@ -2,7 +2,7 @@
 id: 1
 slug: scaffold-python-project
 type: feature
-status: draft
+status: in-review
 title: Finish the project scaffolding: verify, lint, architecture, layout
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 1"
