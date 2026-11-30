@@ -260,7 +260,7 @@ negatives; `1abb136` `score_items`; `b6608ee` BPR; `922e2b7` `render_ranking_mar
   `BprResult`, `train_bpr`; `metrics.render_ranking_markdown`; `explore --rank`
   (`rank_block`, `model_recommendations`, keyword-only `bpr_checkpoint_path`);
   `tests/test_rank_real.py`; the `rank` block and prose in `notes/results.md`; README.
-- Tests: 263 passed, 15 skipped without data; 282 passed with `MOVIELENS_DIR` set to
+- Tests: 263 passed, 19 skipped without data; 282 passed with `MOVIELENS_DIR` set to
   the main checkout's data (the `needs_data` tests run).
 - Real run: `explore --rank --write notes/results.md` took about 24 s wall-clock
   (both models, CPU); a second run gave a byte-identical file. Result: popularity
