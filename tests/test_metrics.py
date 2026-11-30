@@ -12,6 +12,7 @@ from movie_recommender.metrics import (
     popularity_share,
     recall_at_k,
     relevant_by_user,
+    render_ranking_markdown,
     render_results_markdown,
     top_decile_items,
 )
@@ -280,4 +281,37 @@ def test_render_results_markdown_exact():
         "| Users evaluated | Users dropped (not in train) |\n"
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
         "| popularity | 0.1235 | 0.5000 | 0.0123 | 0.7000 | 1.0000 | 1,234 | 12 |\n"
+    )
+
+
+# The ranking comparison block, exact string, three distinct rows.
+
+
+def test_render_ranking_markdown_exact():
+    eval_set = EvalSet(
+        relevant=pd.DataFrame({"user_idx": [], "item_idx": []}),
+        users=np.arange(999),
+        n_ratings=0,
+        n_users_in_period=0,
+        n_items_in_period=0,
+        n_users_cold=12,
+        n_items_cold=0,
+        n_ratings_cold=0,
+        n_relevant_raw=0,
+        n_relevant_dropped=0,
+        n_users_without_relevant=0,
+    )
+    rows = {
+        "popularity": Metrics(0.12345, 0.5, 0.0123, 0.7, 1.0, 1234),
+        "MF (MSE)": Metrics(0.01, 0.02, 0.3, 0.4, 0.5, 1234),
+        "MF (BPR)": Metrics(0.2, 0.25, 0.35, 0.45, 0.55, 1234),
+    }
+    assert render_ranking_markdown(rows, 10, eval_set) == (
+        "| Model | Recall@10 | NDCG@10 | Coverage | Diversity | Popularity | Users evaluated |\n"
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+        "| popularity | 0.1235 | 0.5000 | 0.0123 | 0.7000 | 1.0000 | 1,234 |\n"
+        "| MF (MSE) | 0.0100 | 0.0200 | 0.3000 | 0.4000 | 0.5000 | 1,234 |\n"
+        "| MF (BPR) | 0.2000 | 0.2500 | 0.3500 | 0.4500 | 0.5500 | 1,234 |\n"
+        "\n"
+        "Users dropped (not in train): 12\n"
     )
