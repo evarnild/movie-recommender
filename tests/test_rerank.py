@@ -134,7 +134,9 @@ def test_lambda_one_is_the_plain_top_k_whatever_the_similarity():
     candidates = [9, 8, 7, 6, 5]
     reordering = 1 - np.eye(5)
     nan = np.full((5, 5), np.nan)
-    for sim in (TOY_SIM, reordering, nan):
+    some_nan = np.ones((5, 5))
+    some_nan[2:, 0] = np.nan  # never read at lam = 1, so no candidate may be skipped
+    for sim in (TOY_SIM, reordering, nan, some_nan):
         assert mmr_rerank(candidates, TOY_SCORES, sim, 4, 1.0) == [9, 8, 7, 6]
     # the same matrix does change the order below 1.0
     assert mmr_rerank(candidates, TOY_SCORES, TOY_SIM, 4, 0.5) != [9, 8, 7, 6]

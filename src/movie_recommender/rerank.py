@@ -81,7 +81,7 @@ def mmr_rerank(
     free = np.ones(m, dtype=bool)
     # Max similarity to the picked items so far. Nothing is picked in round one, so it
     # is 0 there; after that it is a running max (not a mean or a sum). At lam == 1 the
-    # similarity matrix is not read at all.
+    # penalty is left out of the objective, so no similarity value can change the result.
     penalty = np.zeros(m)
     for _ in range(min(k, m)):
         objective = lam * relevance
@@ -89,8 +89,7 @@ def mmr_rerank(
             objective = objective - (1.0 - lam) * penalty
         objective = np.where(free, objective, -np.inf)
         best = int(np.argmax(objective))  # the first maximum: the earlier position wins a tie
-        if lam < 1.0:
-            penalty = sim[:, best].copy() if not picked else np.maximum(penalty, sim[:, best])
+        penalty = sim[:, best].copy() if not picked else np.maximum(penalty, sim[:, best])
         picked.append(best)
         free[best] = False
     return [int(candidates[i]) for i in picked]

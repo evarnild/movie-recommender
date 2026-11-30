@@ -2,7 +2,7 @@
 id: 7
 slug: mmr-rerank
 type: feature
-status: draft
+status: in-review
 title: Step 6: diversity re-ranking with MMR
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 7"

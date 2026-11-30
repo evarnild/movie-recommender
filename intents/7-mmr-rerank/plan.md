@@ -232,3 +232,39 @@ Network and model calls: none.
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-11-30: subtasks 1-6 (implementer)
+
+Commits: d471195 (rerank.py), 267925a (render_mmr_markdown), de873e0 (plots.py, `plots`
+registered in the io layer), bd67f20 (explore --mmr), and a final commit with the real run,
+notes, PNG, `tests/test_mmr_real.py`, README and this entry.
+
+Shipped: `rerank.py` (`normalise_scores`, `jaccard_similarity`, `cosine_similarity`,
+`mmr_rerank`, `rerank_users`); `render_mmr_markdown` in `metrics.py`; `plots.py`
+(`plot_tradeoff`, `save_figure`); `explore --mmr [--figure PATH]` (`mmr_rows`, `mmr_block`,
+`CANDIDATES = 50`, `LAMBDAS`, `MMR_BEGIN/END`); `plots` added to `LAYERS["io"]`, to
+`docs/architecture.md` and to the `CLAUDE.md` map; the `mmr` block, the figure link and the
+hand-written reading in `notes/results.md`; `notes/accuracy_vs_diversity.png`.
+
+Tests: 31 in `test_rerank.py`, 3 in `test_metrics.py` (new), 8 in `test_plots.py`, 12 in
+`test_explore_mmr.py`, 2 in `test_architecture.py`, 1 in `test_config.py`, 5 `needs_data` in
+`test_mmr_real.py`. `npm run verify` without data: all green; with `MOVIELENS_DIR` set to the
+main checkout's data: 352 passed, 0 skipped. Full `explore --mmr` run: about 17 s wall clock.
+
+Divergences from the plan:
+- The block header says `lambda`, not the Greek letter: on this Windows console `print` of
+  the block with the letter raises `UnicodeEncodeError` (cp1252). The figure annotations keep the
+  Greek letter (no console involved).
+- `config.figure_path()` added (the default PNG path), because no module other than
+  `config` may hard-code a path; `test_config.py` covers it.
+- `plots.py` builds a bare `Figure` with an Agg canvas and never imports `pyplot`, so there is
+  no global state and nothing to close; "forces Agg" is the canvas, tested by type.
+- `--figure` without `--mmr` is a parser error (not in the plan).
+- `tests/test_explore_mmr.py` is a new file (the plan said `test_explore.py` gains cases) so
+  the existing `test_explore.py` stays unchanged; it imports `_rich_ratings` from it.
+- The `test_architecture.py` check that `rerank` and `metrics` import no matplotlib is
+  new there (AC13).
+- Observed on the real data: the genre curve costs under 1.2 points of Recall@10 for
+  diversity 0.7934 to 0.8875; the embedding curve leaves genre diversity unchanged and its
+  Recall@10 rises (+1.1 points at lambda 0.5). Reported as it came out, not tuned. In the figure
+  the lambda = 1.0 labels of the two curves overlap (the same point).
