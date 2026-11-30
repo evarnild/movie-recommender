@@ -20,7 +20,7 @@ uv run python -m movie_recommender.explore --write notes/data.md   # data summar
 uv run python -m movie_recommender.explore --split --write notes/split.md   # time split and cold-start counts into notes/split.md
 uv run python -m movie_recommender.explore --baseline --write notes/results.md   # popularity baseline on validation into notes/results.md
 uv run python -m movie_recommender.explore --train --write notes/results.md   # train the matrix factorisation (checkpoints/mf.pt) and add its validation RMSE to notes/results.md
-uv run python -m movie_recommender.explore --rank --write notes/results.md   # train MF with MSE (checkpoints/mf.pt) and BPR (checkpoints/mf_bpr.pt), compare both with popularity on the five ranking metrics in notes/results.md
+uv run python -m movie_recommender.explore --rank --write notes/results.md   # train MF with MSE (checkpoints/mf.pt) and BPR (checkpoints/mf_bpr.pt), compare both with popularity on the six ranking metrics in notes/results.md
 uv run python -m movie_recommender.explore --mmr --write notes/results.md   # re-rank the BPR model's top 50 with MMR for lambda 1.0 to 0.5 (genre Jaccard and embedding cosine), add the sweep to notes/results.md and draw the figure (`--figure PATH` to choose where, default notes/accuracy_vs_diversity.png)
 ```
 

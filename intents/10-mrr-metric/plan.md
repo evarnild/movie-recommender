@@ -229,3 +229,40 @@ Re-read on `main` at `2a66841`:
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### Phase 1 (subtasks 1-6), 2026-11-30
+
+- Commits: 452b967 (mrr_at_k, `Metrics.mrr`, `MRR@{k}` column in the three renderers, with
+  their tests), 13b97eb (explore wiring tests), e7d84a0 (regenerated blocks, B5 passage,
+  real-data tests); the Progress entry and `status: in-review` follow in the last commit.
+- Shipped: `mrr_at_k` with its own `k < 1` guard ("k must be at least 1", per the owner
+  decision; `recall_at_k` and `ndcg_at_k` untouched), `Metrics.mrr` after `ndcg`, the
+  `MRR@{k}` column after `NDCG@{k}` in `baseline`, `rank` and `mmr`; the new four-user
+  fixture (MRR 11/24, distinct from the other five); every positional `Metrics(...)` in
+  tests replaced by explicit values or keywords; explore tests that compare the printed
+  MRR cell with a plain-loop MRR computed apart from `mrr_at_k` (no renderer);
+  three blocks regenerated with `MOVIELENS_DIR` on the main checkout's data and `--figure`
+  on a temp path (the committed PNG is untouched); every old cell unchanged (checked
+  by removing the MRR column from the new lines and comparing with the old file), a second
+  run of the three commands gave a byte-identical `notes/results.md` and an identical PNG;
+  the B5 passage (an `###` subsection closing "What the ranking comparison says");
+  real-data tests pin the old cells (0.0961 / 0.1117 / 0.0434 / 0.8271 / 1.0000 and so on,
+  69 users, 116 dropped) and `0 <= MRR@10 <= 1`.
+- MRR@10 found (69 users): MF (BPR) 0.2280, popularity 0.1721, MF (MSE) 0.1055; same order
+  as NDCG@10, differs from Recall@10 only in the top two places.
+- Tests (measured): `npm run verify` without data 349 passed, 27 skipped; with
+  `MOVIELENS_DIR` set, `uv run pytest` 376 passed.
+- Mutants run (each restored by copy): all 24 killed by the no-data tests (`[:k]` to
+  `[:k + 1]` and `[:k - 1]`; `1 / (index + 2)`; `1 / (index + 0.5)`; sum of reciprocals;
+  mean to max; mean to last user; `ndcg_at_k` in place of `mrr_at_k`; `k + 1` in
+  `evaluate`; another user's relevant set; `if False` for each guard; the literal `10` in
+  each of the three headers; `.3f` in each renderer; ndcg and mrr swapped in each renderer;
+  the column after Coverage in each renderer).
+- Divergences: none from the plan. The "distinct from the other five" assertion uses a
+  0.005 margin (NDCG on the new fixture is 0.4490 against MRR 0.4583).
+
+### Rework, review round 1, 2026-11-30
+
+- README.md line 23 (`--rank` comment): "five ranking metrics" changed to "six ranking metrics"
+  (one word; nothing else in README.md). Verify without data: 349 passed, 27 skipped.
+

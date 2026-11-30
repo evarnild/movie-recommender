@@ -39,6 +39,20 @@ def ndcg_at_k(recommended: Sequence[int], relevant: Collection[int], k: int) -> 
     return dcg / ideal
 
 
+def mrr_at_k(recommended: Sequence[int], relevant: Collection[int], k: int) -> float:
+    # I1: the "list" is the first k entries, so a first hit beyond rank k scores 0.
+    # I2: a list with no relevant item in the first k scores 0.0 (ZDF's page is silent).
+    if len(relevant) == 0:
+        raise ValueError("relevant must not be empty")
+    if k < 1:
+        raise ValueError("k must be at least 1")
+    relevant_set = set(relevant)
+    for index, item in enumerate(recommended[:k]):
+        if item in relevant_set:
+            return 1 / (index + 1)
+    return 0.0
+
+
 def intra_list_diversity(recommended: Sequence[int], genres: np.ndarray, k: int) -> float:
     # I5: mean Jaccard distance over unordered pairs of the first k items; two items
     # with no genre at all count as identical (distance 0); under two items scores 0.0.
@@ -67,6 +81,7 @@ def popularity_share(recommended: Sequence[int], popular: Collection[int], k: in
 class Metrics:
     recall: float
     ndcg: float
+    mrr: float
     coverage: float
     diversity: float
     popularity: float
@@ -104,6 +119,7 @@ def evaluate(
 
     I3: coverage is the distinct items in the union of those users' top-k lists
     over `n_items`, the whole catalogue (not only the items present in train).
+    I3: mrr is the mean over users of one reciprocal rank per top-k list (one list per user).
     """
     if len(recommendations) == 0:
         raise ValueError("the recommendation set is empty")
@@ -121,6 +137,7 @@ def evaluate(
     return Metrics(
         recall=mean(lambda u, rec: recall_at_k(rec, relevant_by_user[u], k)),
         ndcg=mean(lambda u, rec: ndcg_at_k(rec, relevant_by_user[u], k)),
+        mrr=mean(lambda u, rec: mrr_at_k(rec, relevant_by_user[u], k)),
         coverage=len(shown) / n_items,
         diversity=mean(lambda u, rec: intra_list_diversity(rec, genres, k)),
         popularity=mean(lambda u, rec: popularity_share(rec, popular, k)),
@@ -131,10 +148,11 @@ def evaluate(
 def render_results_markdown(metrics: Metrics, k: int, eval_set: EvalSet) -> str:
     """The results table: one row, the popularity baseline, fractions with 4 decimals."""
     lines = [
-        f"| Model | Recall@{k} | NDCG@{k} | Coverage | Diversity | Popularity "
+        f"| Model | Recall@{k} | NDCG@{k} | MRR@{k} | Coverage | Diversity | Popularity "
         "| Users evaluated | Users dropped (not in train) |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-        f"| popularity | {metrics.recall:.4f} | {metrics.ndcg:.4f} | {metrics.coverage:.4f} "
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        f"| popularity | {metrics.recall:.4f} | {metrics.ndcg:.4f} | {metrics.mrr:.4f} "
+        f"| {metrics.coverage:.4f} "
         f"| {metrics.diversity:.4f} | {metrics.popularity:.4f} "
         f"| {metrics.n_users:,} | {eval_set.n_users_cold:,} |",
     ]
@@ -148,12 +166,13 @@ def render_ranking_markdown(rows: Mapping[str, Metrics], k: int, eval_set: EvalS
     absent from train (the same for every row) are stated once under the table.
     """
     lines = [
-        f"| Model | Recall@{k} | NDCG@{k} | Coverage | Diversity | Popularity | Users evaluated |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        f"| Model | Recall@{k} | NDCG@{k} | MRR@{k} | Coverage | Diversity | Popularity "
+        "| Users evaluated |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for name, m in rows.items():
         lines.append(
-            f"| {name} | {m.recall:.4f} | {m.ndcg:.4f} | {m.coverage:.4f} "
+            f"| {name} | {m.recall:.4f} | {m.ndcg:.4f} | {m.mrr:.4f} | {m.coverage:.4f} "
             f"| {m.diversity:.4f} | {m.popularity:.4f} | {m.n_users:,} |"
         )
     lines += ["", f"Users dropped (not in train): {eval_set.n_users_cold:,}"]
@@ -183,15 +202,15 @@ def render_mmr_markdown(
         lines += [
             f"Similarity: {name}",
             "",
-            f"| lambda | Recall@{k} | NDCG@{k} | Coverage | Diversity | Popularity "
+            f"| lambda | Recall@{k} | NDCG@{k} | MRR@{k} | Coverage | Diversity | Popularity "
             "| Recall change vs lambda = 1.0 (points) |",
-            "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for lam, m in group:
             change = f"{100 * (m.recall - base[0]):+.1f}"
             change = "+0.0" if change == "-0.0" else change
             lines.append(
-                f"| {lam:.1f} | {m.recall:.4f} | {m.ndcg:.4f} | {m.coverage:.4f} "
+                f"| {lam:.1f} | {m.recall:.4f} | {m.ndcg:.4f} | {m.mrr:.4f} | {m.coverage:.4f} "
                 f"| {m.diversity:.4f} | {m.popularity:.4f} | {change} |"
             )
         lines.append("")

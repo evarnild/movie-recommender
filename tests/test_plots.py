@@ -10,7 +10,15 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def _m(recall, diversity, coverage):
-    return Metrics(recall, 0.5, coverage, diversity, 0.5, 69)
+    return Metrics(
+        recall=recall,
+        ndcg=0.5,
+        mrr=0.4,
+        coverage=coverage,
+        diversity=diversity,
+        popularity=0.5,
+        n_users=69,
+    )
 
 
 # Distinct values everywhere, so a swapped axis or a mixed-up series changes an outcome.

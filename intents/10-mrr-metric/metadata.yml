@@ -2,7 +2,7 @@
 id: 10
 slug: mrr-metric
 type: feature
-status: draft
+status: in-review
 title: Add MRR (mean reciprocal rank) to the evaluation harness
 review_tier:
 intent_accepted: 2026-11-30 by-agent    # owner: "accept 10"
@@ -12,8 +12,8 @@ live_checked:
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-30 by-agent    # owner: "A /auto 10"
-auto_round:
-auto_stopped:
+auto_round: 2
+auto_stopped: ready for /deliver
 follows_up:
 links:
   - intents/4-metrics-popularity-baseline    the harness this extends
