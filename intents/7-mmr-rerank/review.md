@@ -1,6 +1,108 @@
 <!-- generated-by: movie-recommender/review@0.3.0 -->
 # §7 review — Step 6: diversity re-ranking with MMR
 
+verdict: attest
+tier: attested
+reviewed-commit: 09e0328
+round: 2
+sampled: no
+run: auto
+live-check: owed
+
+Round 2 re-reviews the rework (`937cb4d..09e0328`: `tests/test_rerank.py`, `README.md` and the plan's Progress; `git diff 937cb4d..HEAD -- src` is empty). All six round-1 "Needs rework" items are fixed as stated; R3, R10 and R11 now die in the no-data suite, each in the test written for it. The tier is unchanged (paths alone, attested); no finding is HIGH or CRITICAL. KonMari is skipped (`konmari: skip`, the owner's standing choice). Sample check unchanged: nth attested auto change = 2, every 3, sampled: no.
+
+## Passes (round 2 scope: the rework)
+
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass: tests, README and Progress only |
+| 2 | Type check | FAIL on one error only: the owed live check (the owner's to clear, not rework) |
+| 3 | Behaviour against the spec | unchanged (no source change) |
+| 4 | Tests prove the behaviour | pass; two weaker mutant variants survive (LOW, below) |
+| 5 | Conventions | pass |
+| 6 | Numbers in prose | pass; one LOW (stale counts in an older Progress entry) |
+| 7 | Documentation | pass: the README line matches `explore.py` and `config.py` |
+| 8 | Guardrails and hygiene | pass |
+| 9 | Footguns | pass |
+| 10 | Architecture | unchanged |
+
+## Type check
+
+```
+> node scripts/check-intent.mjs
+type-check: FAIL (intent 7, feature)
+  error: A live check is owed and not recorded. Do the steps in intents/7-mmr-rerank/review.md → ## Live check, then set live_checked: <date> in intents/7-mmr-rerank/metadata.yml.
+  note:  18 file(s), 1198 line(s) changed outside intents/.
+exit: 1
+```
+
+The only error is the owed live check (round 1 had no `review.md`, so it passed then).
+
+## Round-1 items, re-checked
+
+1. **MEDIUM R11 / R10: fixed.** `test_invalid_arguments_raise` is parametrised on `(kwargs, message)` with `match=` on the function's own messages, plus the case `({"scores": [1.0]}, "1 scores for 5 candidates")`.
+2. **MEDIUM R3: fixed.** `test_normalise_rejects_empty_and_2d` (`match="non-empty 1-D"`, for `[]` and `[[1.0, 2.0]]`).
+3. **LOW comment `(-.05 vs -.25)`: fixed.**
+4. **LOW comment "read but never used at lam = 1": fixed.**
+5. **LOW plan.md Progress: fixed** (9 tests in `test_plots.py`; four labels overlap near (0.793, 0.0874)).
+6. **LOW `README.md:24`: fixed**, accurate against `explore.py:233-238, 266` and `config.py:20`.
+
+The round-1 "worth a look" items are unchanged and stay for the owner at the live check: the `lambda` header (`metrics.py:186`), the `--figure` parser error (`explore.py:237-238`), the four overlapping labels, and the wiring remark on `test_explore_mmr.py` / `test_mmr_real.py`.
+
+## New findings
+
+- **LOW** `tests/test_rerank.py:188-211` — mutant **R11b** survives (`rerank.py:74`, `if len(scores) != m:` → `if len(scores) < m:`): no case passes more scores than candidates; under the mutant numpy's broadcasting error is raised instead of the function's own. Spec B6 requires only a `ValueError`, so it holds. Optional one-line fix: add `({"scores": [1.0, .9, .5, .2, .1, .0]}, "6 scores for 5 candidates")`. Not rework.
+- **LOW** `tests/test_rerank.py:24-27` — mutant **R3c** survives (`rerank.py:15`, `values.ndim != 1` → `values.ndim > 1`); the two differ only for 0-D (scalar) input (`ValueError` vs `TypeError` from `len()`), outside the function's contract (a sequence). Effectively equivalent. Not rework.
+- **LOW** `plan.md` Progress ("Shipped" entry) still says "31 in `test_rerank.py`" and "352 passed, 0 skipped"; after the rework these are 33 and 354 (the entry was true at 9019e9b). Not rework.
+
+## Mutation results (pass 4)
+
+17 mutants on `rerank.py`, each against the full no-data suite on a `git archive HEAD` copy (baseline 330 passed, 24 skipped; the reviewer's first run was invalid because the copied venv imported the worktree, and was redone with `uv run --frozen python -m pytest` in the copy).
+
+- **Killed:** R3 (`rerank.py:15` → `if False:`), R10 (`rerank.py:72` → `if False:`), R11 (`rerank.py:74` → `if False:`); extras R3a, R3b, R3m, R11a, R11c, R10a, Rk, Rk2, Rlam, Rlam2, Rsim, Rsim2.
+- **Survived:** R11b and R3c (both LOW, above).
+- Round-1 survivors P9 (`plots.py:51`, cosmetic) and E3 (`explore.py:163`, equivalent) were not re-run: no source change.
+
+## Not checked
+
+- The PNG and notes: not touched by the rework, so not re-viewed this round.
+- Whether the `λ` header fails on a cp1252 console (on trust, as in round 1).
+- The four-label overlap is taken from round 1's inspection.
+
+## Live check
+
+**Owed** (unchanged): rule 1 (`explore.py` gains the `--mmr` mode) and rule 3 (a new figure only a person can judge). In PowerShell, in `C:\Users\eric\src\movie-recommender-wt\7-mmr-rerank`:
+
+1. `$env:MOVIELENS_DIR = "C:\Users\eric\src\movie-recommender\data\ml-100k"`
+2. `uv run python -m movie_recommender.explore --mmr --figure $env:TEMP\mmr_fig.png` (about 17 s; `--figure` leaves the committed PNG untouched; writes the gitignored `checkpoints\mf_bpr.pt`)
+3. Compare the printed block with the text between `<!-- mmr:begin -->` and `<!-- mmr:end -->` in `notes\results.md`.
+4. Open `$env:TEMP\mmr_fig.png` and `notes\accuracy_vs_diversity.png`.
+5. Run step 2 again.
+
+You should see: a printed block identical to the committed one (genre λ = 0.5: Recall@10 0.0783, Diversity 0.8875, −0.9; embedding λ = 0.5: 0.0980, +1.1; last lines "Users evaluated: 69" and "Users dropped (not in train): 116"); the same numbers on the rerun; a blue genre curve from about (0.793, 0.087) to about (0.888, 0.078) and an orange embedding curve rising almost vertically to about (0.793, 0.098); each marker labelled "λ = x, y%".
+
+Then decide: whether the four overlapping labels near (0.793, 0.0874) are acceptable; whether to accept the `lambda` (not `λ`) column header; and whether `--figure` without `--mmr` being a parser error is in scope (`uv run python -m movie_recommender.explore --rank --figure x.png` should exit with "--figure only goes with --mmr").
+
+## Verified myself vs. taken on trust
+
+Verified by the reviewer:
+- `git rev-parse HEAD` = 09e0328 on `feat/7-mmr-rerank`; `main` does not contain fb8cf96; no remote.
+- `git diff 937cb4d..HEAD` read in full: no `src/` change, no change to `notes/`, `test_explore_mmr.py` or `test_mmr_real.py`.
+- `npm run verify` (no data): exit 0, 330 passed, 24 skipped; `check:intent`: only the owed live check; with `MOVIELENS_DIR`: 354 passed, 0 skipped.
+- README line against `explore.py` and `config.py`; `test_plots.py` has 9 tests.
+- 17 mutants as listed; the worktree was never mutated.
+
+Verified by the coordinator, re-run:
+- **Coordinator, re-run:** `npm run verify` in the worktree at 09e0328: exit 0, 330 passed, 24 skipped (matches the reviewer).
+- **Coordinator, re-run:** `npm run check:intent`: FAIL with only the owed-live-check error (matches the reviewer).
+- **Coordinator, re-run:** mutants R3, R10, R11 (in the worktree, restored by copy, `git status --short` clean afterwards, no `MOVIELENS_DIR`): all three KILLED (R3: 1 failed; R10: 1 failed; R11: 1 failed). R11b and R3c: SURVIVED (45 passed), as reported.
+
+Taken on trust: the cp1252 claim; that the committed PNG was produced by this code; the four-label overlap (round 1's inspection).
+
+# Round 1 (history)
+
+## §7 review round 1 — Step 6: diversity re-ranking with MMR
+
 verdict: rework
 tier: attested
 reviewed-commit: 937cb4d
