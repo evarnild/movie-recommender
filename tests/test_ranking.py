@@ -113,10 +113,20 @@ def test_recommend_by_scores_uses_the_mask_of_each_user_not_the_first_row():
 
 def test_recommend_by_scores_rejects_misaligned_rows_and_bad_k():
     train = _frame([0], [0])
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="scores must be"):
         recommend_by_scores(np.zeros((2, 3)), np.array([0]), train, 1, 3, 1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="scores must be"):
+        recommend_by_scores(np.zeros((1, 2)), np.array([0]), train, 1, 3, 1)
+    with pytest.raises(ValueError, match="k must"):
         recommend_by_scores(np.zeros((1, 3)), np.array([0]), train, 1, 3, 0)
+
+
+def test_top_k_masked_rejects_mismatched_shapes():
+    scores, seen = np.zeros((1, 3)), np.zeros((1, 3), dtype=bool)
+    with pytest.raises(ValueError, match="shapes"):
+        top_k_masked(scores, seen, np.ones(2, dtype=bool), 1)
+    with pytest.raises(ValueError, match="shapes"):
+        top_k_masked(scores, np.zeros((1, 2), dtype=bool), np.ones(3, dtype=bool), 1)
 
 
 # --- AC5 ---
@@ -145,6 +155,8 @@ def test_sample_negatives_never_returns_a_rated_item_and_hits_both_free_ones():
     drawn = sample_negatives(users, rated, np.random.default_rng(0))
     assert drawn.shape == (2000,)
     assert set(drawn.tolist()) == {6, 7}
+    for free in (6, 7):  # uniform over the free items, the last index included
+        assert 0.45 * 2000 <= (drawn == free).sum() <= 0.55 * 2000
     other = sample_negatives(np.ones(2000, dtype=np.int64), rated, np.random.default_rng(0))
     assert not rated[1, other].any()
 

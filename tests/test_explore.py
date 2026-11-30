@@ -515,3 +515,30 @@ def test_rank_defaults_are_the_default_config_and_checkpoint_paths(rank_data, mo
         (TrainConfig(), checkpoint_dir() / "mf.pt"),
         (TrainConfig(), checkpoint_dir() / "mf_bpr.pt"),
     ]
+
+
+def test_model_recommendations_return_k_items_per_user(rank_data):
+    dataset = load_dataset()
+    split, val = explore_module.split_and_val(dataset.ratings)
+    model = MatrixFactorization(dataset.n_users, dataset.n_items, 2, 3.0)
+    rec = model_recommendations(model, val.users, split.train, dataset)
+    assert set(rec) == {int(u) for u in val.users}
+    assert all(len(items) == 10 for items in rec.values())
+
+
+def test_rank_gets_the_popularity_inputs_of_the_baseline(rank_data, tmp_path, monkeypatch):
+    seen = []
+    real = explore_module.recommend_popular
+
+    def spy(*args):
+        seen.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(explore_module, "recommend_popular", spy)
+    _run_rank(["--rank"], tmp_path)
+    dataset = load_dataset()
+    split, val = explore_module.split_and_val(dataset.ratings)
+    assert len(seen) == 1
+    train, users, k, n_items = seen[0]
+    assert train.equals(split.train) and (users == val.users).all()
+    assert (k, n_items) == (10, dataset.n_items)

@@ -519,3 +519,83 @@ def test_bpr_empty_positives_and_no_warm_positives_raise(tmp_path):
     with pytest.raises(ValueError, match="validation"):
         train_bpr(train, cold_or_low, N_USERS + 1, N_ITEMS, BPR_FAST, tmp_path / "b.pt")
     assert not (tmp_path / "b.pt").exists()
+
+
+# --- train_bpr is built as specified (round 1 rework) ---
+
+
+def test_bpr_loader_and_optimiser_are_built_as_specified_and_step_once_per_batch(
+    tmp_path, monkeypatch
+):
+    loaders, optimisers, calls = [], [], {"zero_grad": 0, "step": 0}
+    real_loader, real_adamw = train_module.DataLoader, torch.optim.AdamW
+
+    def loader_spy(*args, **kwargs):
+        loaders.append(kwargs)
+        return real_loader(*args, **kwargs)
+
+    class AdamWSpy(real_adamw):
+        def __init__(self, *args, **kwargs):
+            optimisers.append(kwargs)
+            super().__init__(*args, **kwargs)
+
+        def zero_grad(self, *args, **kwargs):
+            calls["zero_grad"] += 1
+            return super().zero_grad(*args, **kwargs)
+
+        def step(self, *args, **kwargs):
+            calls["step"] += 1
+            return super().step(*args, **kwargs)
+
+    monkeypatch.setattr(train_module, "DataLoader", loader_spy)
+    monkeypatch.setattr(torch.optim, "AdamW", AdamWSpy)
+    train, val = two_groups()
+    config = dataclasses.replace(
+        BPR_FAST, seed=7, weight_decay=0.03, lr=0.03, batch_size=16, max_epochs=1
+    )
+    train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / "b.pt")
+    (kwargs,) = loaders
+    assert kwargs["shuffle"] is True
+    assert kwargs["num_workers"] == 0
+    assert kwargs["batch_size"] == 16
+    assert kwargs["generator"].initial_seed() == 7
+    assert optimisers == [{"lr": 0.03, "weight_decay": 0.03}]
+    n_batches = -(-len(train) // 16)
+    assert calls == {"zero_grad": n_batches, "step": n_batches}
+
+
+def test_bpr_negatives_see_every_train_rating_and_pair_count_is_positives_only(
+    tmp_path, monkeypatch
+):
+    train, val = two_groups()
+    # user 0 rates item 15 with a 2 (a rating below 4 still marks it rated)
+    train = pd.concat([train, _frame([0], [15], [2])], ignore_index=True)
+    expected = seen_matrix(train, N_USERS, N_ITEMS)
+    received = []
+    real = train_module.sample_negatives
+
+    def spy(users, rated, rng):
+        received.append(rated.copy())
+        return real(users, rated, rng)
+
+    monkeypatch.setattr(train_module, "sample_negatives", spy)
+    config = dataclasses.replace(BPR_FAST, max_epochs=2, patience=9)
+    result = train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / "b.pt")
+    assert received and all((r == expected).all() for r in received)
+    assert received[0][0, 15]
+    assert result.n_train_pairs == len(train) - 1  # the rating of 2 is not a positive
+
+
+def test_bpr_first_validation_loss_uses_the_seeded_model_and_seeded_negatives(tmp_path):
+    train, val = two_groups()
+    config = dataclasses.replace(BPR_FAST, lr=0.0, max_epochs=1, seed=5)
+    result = train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / "b.pt")
+    torch.manual_seed(5)
+    model = MatrixFactorization(N_USERS, N_ITEMS, 4, float(train.rating.mean()))
+    users = val["user_idx"].to_numpy()
+    rated = seen_matrix(train, N_USERS, N_ITEMS)
+    neg = sample_negatives(users, rated, np.random.default_rng(5))
+    u, p, n = (torch.tensor(a) for a in (users, val["item_idx"].to_numpy(), neg))
+    with torch.no_grad():
+        expected = bpr_loss(model(u, p), model(u, n)).item()
+    assert result.val_loss[0] == pytest.approx(expected, rel=1e-5)

@@ -315,3 +315,5 @@ def test_render_ranking_markdown_exact():
         "\n"
         "Users dropped (not in train): 12\n"
     )
+    five = render_ranking_markdown(rows, 5, eval_set)
+    assert five.splitlines()[0].startswith("| Model | Recall@5 | NDCG@5 | Coverage |")

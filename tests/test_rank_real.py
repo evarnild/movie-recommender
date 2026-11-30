@@ -87,7 +87,11 @@ def test_metrics_are_fractions_and_the_popularity_row_equals_the_baseline(run, d
     text = NOTES.read_text(encoding="utf-8")
     baseline = text.split(BASELINE_BEGIN + "\n", 1)[1].split(BASELINE_END, 1)[0]
     pop = rows["popularity"]
-    assert f"| popularity | {pop.recall:.4f} | {pop.ndcg:.4f} | {pop.coverage:.4f} " in baseline
+    row = (
+        f"| popularity | {pop.recall:.4f} | {pop.ndcg:.4f} | {pop.coverage:.4f} "
+        f"| {pop.diversity:.4f} | {pop.popularity:.4f} | {pop.n_users} |"
+    )
+    assert row in baseline
     assert np.isclose(pop.popularity, 1.0)
 
 
