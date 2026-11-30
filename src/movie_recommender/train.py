@@ -1,7 +1,7 @@
-"""Train the matrix-factorisation model and write its checkpoint (I/O layer).
+"""Train the matrix-factorisation model (MSE or BPR) and write its checkpoint (I/O layer).
 
 Takes frames with the `Dataset.ratings` columns (`user_idx`, `item_idx`,
-`rating`); it imports neither `data` nor `split`, so a caller wires them.
+`rating`); it never imports `data`, so a caller wires it.
 """
 
 from dataclasses import dataclass
@@ -9,12 +9,19 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from pandas import DataFrame
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from movie_recommender.model import MatrixFactorization
-from movie_recommender.ranking import warm_rows
+from movie_recommender.ranking import (
+    positive_pairs,
+    sample_negatives,
+    seen_matrix,
+    warm_rows,
+)
+from movie_recommender.split import RELEVANT_MIN_RATING
 
 
 @dataclass(frozen=True)
@@ -131,5 +138,103 @@ def train_mf(
         baseline_rmse=baseline_rmse,
         n_val_rows=len(warm),
         n_train_rows=len(train),
+        stopped_early=stopped_early,
+    )
+
+
+@dataclass(frozen=True)
+class BprResult:
+    train_loss: list[float]  # one per epoch run
+    val_loss: list[float]  # one per epoch run, on the fixed validation pairs
+    best_epoch: int  # 1-based
+    n_train_pairs: int
+    n_val_pairs: int
+    stopped_early: bool
+
+
+def bpr_loss(pos_scores: torch.Tensor, neg_scores: torch.Tensor) -> torch.Tensor:
+    """`-log(sigmoid(pos - neg))` averaged; `logsigmoid` stays finite for large differences."""
+    return -F.logsigmoid(pos_scores - neg_scores).mean()
+
+
+def train_bpr(
+    train: DataFrame,
+    val: DataFrame,
+    n_users: int,
+    n_items: int,
+    config: TrainConfig,
+    checkpoint_path: Path,
+) -> BprResult:
+    """Train with the BPR loss on implicit feedback; the best epoch ends up at `checkpoint_path`.
+
+    Positives are the train rows rated `RELEVANT_MIN_RATING` or more; each epoch pairs them
+    with fresh negatives (items the user has not rated in train, seeded by `seed + epoch`).
+    I3: early stopping watches the BPR loss on the warm validation positives, each with one
+    negative drawn once (seed `seed`) and kept fixed, so the epochs are comparable.
+    """
+    users, positives = positive_pairs(train)
+    if len(users) == 0:
+        raise ValueError(f"train has no positive rows (rating >= {RELEVANT_MIN_RATING})")
+    warm = warm_rows(val, train)
+    warm = warm[warm["rating"] >= RELEVANT_MIN_RATING]
+    if len(warm) == 0:
+        raise ValueError("validation has no positive rows with a user and an item seen in train")
+
+    torch.manual_seed(config.seed)
+    model = MatrixFactorization(n_users, n_items, config.dim, float(train["rating"].mean()))
+    optimizer = torch.optim.AdamW(
+        model.parameters(), lr=config.lr, weight_decay=config.weight_decay
+    )
+    rated = seen_matrix(train, n_users, n_items)  # any train rating: never a negative
+    generator = torch.Generator().manual_seed(config.seed)
+    train_users, train_pos = torch.tensor(users), torch.tensor(positives)
+    val_users = torch.tensor(warm["user_idx"].to_numpy(dtype=np.int64))
+    val_pos = torch.tensor(warm["item_idx"].to_numpy(dtype=np.int64))
+    val_neg = torch.tensor(
+        sample_negatives(val_users.numpy(), rated, np.random.default_rng(config.seed))
+    )
+
+    train_loss: list[float] = []
+    val_loss: list[float] = []
+    best_loss = float("inf")
+    best_epoch = 0
+    stopped_early = False
+    for epoch in range(1, config.max_epochs + 1):
+        negatives = sample_negatives(users, rated, np.random.default_rng(config.seed + epoch))
+        loader = DataLoader(
+            TensorDataset(train_users, train_pos, torch.tensor(negatives)),
+            batch_size=config.batch_size,
+            shuffle=True,
+            num_workers=0,
+            generator=generator,
+        )
+        model.train()
+        total = 0.0
+        for batch_users, batch_pos, batch_neg in loader:
+            optimizer.zero_grad()
+            loss = bpr_loss(model(batch_users, batch_pos), model(batch_users, batch_neg))
+            loss.backward()
+            optimizer.step()
+            total += loss.item() * len(batch_users)  # weight by batch size: the last may be smaller
+        train_loss.append(total / len(users))
+
+        model.eval()
+        with torch.no_grad():
+            current = bpr_loss(model(val_users, val_pos), model(val_users, val_neg)).item()
+        val_loss.append(current)
+
+        if current < best_loss:  # strict: a tie is no improvement
+            best_loss, best_epoch = current, epoch
+            save_checkpoint(checkpoint_path, model, n_users, n_items, config.dim)
+        elif epoch - best_epoch >= config.patience:
+            stopped_early = True
+            break
+
+    return BprResult(
+        train_loss=train_loss,
+        val_loss=val_loss,
+        best_epoch=best_epoch,
+        n_train_pairs=len(users),
+        n_val_pairs=len(warm),
         stopped_early=stopped_early,
     )

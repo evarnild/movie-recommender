@@ -1,4 +1,5 @@
 import dataclasses
+import math
 import pickle
 
 import numpy as np
@@ -8,12 +9,16 @@ import torch
 
 from movie_recommender import train as train_module
 from movie_recommender.model import MatrixFactorization
+from movie_recommender.ranking import sample_negatives, seen_matrix
 from movie_recommender.train import (
+    BprResult,
     TrainConfig,
     TrainResult,
+    bpr_loss,
     load_model,
     ratings_dataset,
     save_checkpoint,
+    train_bpr,
     train_mf,
 )
 
@@ -317,3 +322,200 @@ def test_loader_and_optimiser_are_built_as_specified(tmp_path, monkeypatch):
     assert kwargs["batch_size"] == config.batch_size
     assert kwargs["generator"].initial_seed() == 7
     assert optimisers == [{"lr": config.lr, "weight_decay": 0.03}]
+
+
+# --- BPR (AC7) ---
+
+
+def test_bpr_loss_is_ln2_at_equal_scores_and_falls_as_the_gap_grows():
+    equal = bpr_loss(torch.tensor([1.5, -2.0]), torch.tensor([1.5, -2.0]))
+    assert equal.item() == pytest.approx(math.log(2), rel=1e-6)
+    gaps = [-2.0, -0.5, 0.0, 0.5, 2.0]
+    losses = [bpr_loss(torch.tensor([g]), torch.tensor([0.0])).item() for g in gaps]
+    assert losses == sorted(losses, reverse=True)
+    assert losses[0] > losses[-1]
+
+
+def test_bpr_loss_hand_value_is_a_mean_of_minus_log_sigmoid():
+    pos, neg = torch.tensor([2.0, 0.0]), torch.tensor([1.0, 3.0])
+    expected = (-math.log(1 / (1 + math.exp(-1.0))) - math.log(1 / (1 + math.exp(3.0)))) / 2
+    assert bpr_loss(pos, neg).item() == pytest.approx(expected, rel=1e-6)
+    assert bpr_loss(pos, neg).shape == ()
+
+
+def test_bpr_loss_is_stable_for_huge_differences():
+    big = bpr_loss(torch.tensor([1000.0]), torch.tensor([-1000.0]))
+    small = bpr_loss(torch.tensor([-1000.0]), torch.tensor([1000.0]))
+    assert big.item() == pytest.approx(0.0, abs=1e-6)
+    assert small.item() == pytest.approx(2000.0, rel=1e-6)
+    assert torch.isfinite(small)
+
+
+# --- train_bpr (AC8, AC9, AC10) ---
+
+BPR_FAST = TrainConfig(dim=4, lr=0.05, weight_decay=0.0, batch_size=64, max_epochs=30, patience=3)
+
+
+def two_groups():
+    """Even users rate items 0-9 with a 5, odd users items 10-19: a clear taste per user.
+
+    Every in-group item is rated in train, so a negative always comes from the other group.
+    Validation repeats a subset of the pairs (enough for the loss to be measured).
+    """
+    rows = [(u, i) for u in range(N_USERS) for i in (range(10) if u % 2 == 0 else range(10, 20))]
+    train = _frame([u for u, _ in rows], [i for _, i in rows], [5] * len(rows))
+    val = train.iloc[::7].reset_index(drop=True)
+    return train, val
+
+
+def random_positives(seed=3, n_train=100):
+    """Random 4/5 ratings: a model overfits the train pairs and validation loss turns up."""
+    rng = np.random.default_rng(seed)
+    grid = np.array([(a, b) for a in range(N_USERS) for b in range(N_ITEMS)])
+    grid = grid[rng.permutation(len(grid))][: n_train + 150]
+    rated = _frame(grid[:, 0], grid[:, 1], rng.integers(4, 6, size=len(grid)))
+    return rated.iloc[:n_train].reset_index(drop=True), rated.iloc[n_train:].reset_index(drop=True)
+
+
+def test_bpr_loss_falls_and_positives_outscore_negatives(tmp_path):
+    train, val = two_groups()
+    result = train_bpr(train, val, N_USERS, N_ITEMS, BPR_FAST, tmp_path / "bpr.pt")
+    assert isinstance(result, BprResult)
+    assert len(result.train_loss) == len(result.val_loss)
+    assert result.train_loss[-1] < result.train_loss[0]
+    assert result.n_train_pairs == len(train) and result.n_val_pairs == len(val)
+
+    model = load_model(tmp_path / "bpr.pt")
+    users, items = train["user_idx"].to_numpy(), train["item_idx"].to_numpy()
+    rated = seen_matrix(train, N_USERS, N_ITEMS)
+    negatives = sample_negatives(users, rated, np.random.default_rng(99))
+    with torch.no_grad():
+        pos = model(torch.tensor(users), torch.tensor(items))
+        neg = model(torch.tensor(users), torch.tensor(negatives))
+    assert (pos > neg).float().mean().item() > 0.9
+
+
+def test_first_epoch_loss_is_the_bpr_loss_of_the_seeded_model_and_epoch_negatives(tmp_path):
+    train, val = two_groups()
+    config = dataclasses.replace(BPR_FAST, batch_size=10_000, lr=0.0, max_epochs=1, seed=5)
+    result = train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / "bpr.pt")
+    torch.manual_seed(5)
+    model = MatrixFactorization(N_USERS, N_ITEMS, 4, float(train.rating.mean()))
+    users = train["user_idx"].to_numpy()
+    rated = seen_matrix(train, N_USERS, N_ITEMS)
+    neg = sample_negatives(users, rated, np.random.default_rng(6))
+    u, p, n = (torch.tensor(a) for a in (users, train["item_idx"].to_numpy(), neg))
+    expected = bpr_loss(model(u, p), model(u, n)).item()
+    assert result.train_loss[0] == pytest.approx(expected, rel=1e-5)
+
+
+def test_bpr_same_seed_same_curves_different_seed_differs(tmp_path):
+    train, val = two_groups()
+    config = dataclasses.replace(BPR_FAST, max_epochs=4, patience=9)
+    other = dataclasses.replace(config, seed=1)
+    a = train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / "a.pt")
+    b = train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / "b.pt")
+    c = train_bpr(train, val, N_USERS, N_ITEMS, other, tmp_path / "c.pt")
+    assert a.train_loss == b.train_loss and a.val_loss == b.val_loss
+    assert c.train_loss != a.train_loss
+
+
+def bpr_noisy_run(tmp_path, name="bpr.pt", **changes):
+    train, val = random_positives()
+    config = TrainConfig(dim=8, lr=0.05, weight_decay=0.0, batch_size=32, max_epochs=200)
+    config = dataclasses.replace(config, **changes)
+    return train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / name)
+
+
+def test_bpr_stops_exactly_patience_epochs_after_the_best(tmp_path):
+    result = bpr_noisy_run(tmp_path)
+    assert result.stopped_early
+    assert len(result.val_loss) == result.best_epoch + 3
+    best = result.val_loss[result.best_epoch - 1]
+    assert best == min(result.val_loss)
+    assert all(v >= best for v in result.val_loss[result.best_epoch :])
+    assert len(result.val_loss) < 200
+
+
+def test_bpr_patience_is_respected(tmp_path):
+    result = bpr_noisy_run(tmp_path, patience=1)
+    assert len(result.val_loss) == result.best_epoch + 1
+
+
+def test_bpr_a_tie_is_not_an_improvement_and_runs_can_reach_max_epochs(tmp_path):
+    train, val = two_groups()
+    tie = dataclasses.replace(BPR_FAST, lr=0.0, patience=2, max_epochs=20)
+    result = train_bpr(train, val, N_USERS, N_ITEMS, tie, tmp_path / "t.pt")
+    assert result.best_epoch == 1 and len(result.val_loss) == 3 and result.stopped_early
+    capped = dataclasses.replace(BPR_FAST, max_epochs=2, patience=10)
+    result = train_bpr(train, val, N_USERS, N_ITEMS, capped, tmp_path / "c.pt")
+    assert len(result.val_loss) == 2 and not result.stopped_early
+
+
+def test_bpr_checkpoint_is_the_best_epoch_not_the_last(tmp_path):
+    full = bpr_noisy_run(tmp_path, "full.pt")
+    assert len(full.val_loss) > full.best_epoch
+    upto = bpr_noisy_run(tmp_path, "upto.pt", max_epochs=full.best_epoch, patience=99)
+    on_disk = load_model(tmp_path / "full.pt").user_emb.weight
+    assert torch.equal(load_model(tmp_path / "upto.pt").user_emb.weight, on_disk)
+    assert upto.best_epoch == full.best_epoch
+
+
+def test_bpr_validation_uses_warm_positives_only_with_fixed_negatives(tmp_path):
+    train, val = two_groups()
+    extra = _frame([N_USERS, 0, 1], [0, N_ITEMS, 11], [5, 5, 3])  # cold user, cold item, rating 3
+    messy = pd.concat([val, extra], ignore_index=True)
+    config = dataclasses.replace(BPR_FAST, lr=0.0, max_epochs=3, patience=9)
+    clean = train_bpr(train, val, N_USERS + 1, N_ITEMS + 1, config, tmp_path / "a.pt")
+    other = train_bpr(train, messy, N_USERS + 1, N_ITEMS + 1, config, tmp_path / "b.pt")
+    assert other.n_val_pairs == clean.n_val_pairs == len(val)
+    assert other.val_loss == clean.val_loss
+    # an unchanged model gives the same validation loss every epoch: the negatives are fixed
+    assert len(set(clean.val_loss)) == 1
+
+
+def test_bpr_negatives_are_redrawn_every_epoch_and_never_rated(tmp_path, monkeypatch):
+    draws = []
+    real = train_module.sample_negatives
+
+    def spy(users, rated, rng):
+        out = real(users, rated, rng)
+        assert not rated[users, out].any()
+        draws.append(out)
+        return out
+
+    monkeypatch.setattr(train_module, "sample_negatives", spy)
+    train, val = two_groups()
+    config = dataclasses.replace(BPR_FAST, max_epochs=2, patience=9)
+    train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / "b.pt")
+    assert len(draws) == 3  # validation once, then one per epoch
+    assert not np.array_equal(draws[1], draws[2])
+
+
+def test_bpr_runs_validation_in_eval_mode_without_grad(tmp_path, monkeypatch):
+    calls = []
+    original = MatrixFactorization.forward
+
+    def spy(self, users, items):
+        calls.append((self.training, torch.is_grad_enabled()))
+        return original(self, users, items)
+
+    monkeypatch.setattr(MatrixFactorization, "forward", spy)
+    train, val = two_groups()
+    config = dataclasses.replace(BPR_FAST, batch_size=10_000, max_epochs=2, patience=5)
+    train_bpr(train, val, N_USERS, N_ITEMS, config, tmp_path / "b.pt")
+    # each epoch: positive and negative forward under train, then under eval
+    assert calls == ([(True, True)] * 2 + [(False, False)] * 2) * 2
+
+
+def test_bpr_empty_positives_and_no_warm_positives_raise(tmp_path):
+    train, val = two_groups()
+    low = _frame([0, 1], [0, 1], [3, 1])
+    with pytest.raises(ValueError, match="no positive rows"):
+        train_bpr(low, val, N_USERS, N_ITEMS, BPR_FAST, tmp_path / "b.pt")
+    with pytest.raises(ValueError, match="validation"):
+        train_bpr(train, _frame([], [], []), N_USERS, N_ITEMS, BPR_FAST, tmp_path / "b.pt")
+    cold_or_low = _frame([N_USERS, 0], [0, 1], [5, 2])
+    with pytest.raises(ValueError, match="validation"):
+        train_bpr(train, cold_or_low, N_USERS + 1, N_ITEMS, BPR_FAST, tmp_path / "b.pt")
+    assert not (tmp_path / "b.pt").exists()
