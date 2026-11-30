@@ -261,3 +261,8 @@ this line is the implementer's to edit. -->
 - Divergences: none from the plan. The "distinct from the other five" assertion uses a
   0.005 margin (NDCG on the new fixture is 0.4490 against MRR 0.4583).
 
+### Rework, review round 1, 2026-11-30
+
+- README.md line 23 (`--rank` comment): "five ranking metrics" changed to "six ranking metrics"
+  (one word; nothing else in README.md). Verify without data: 349 passed, 27 skipped.
+
