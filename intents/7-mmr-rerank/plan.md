@@ -18,14 +18,19 @@ intent and B1–B14 of the spec.
 
 ## Risks
 
-- **Built on three unmerged bases.** §4 (metrics, baseline), §5 (model,
-  training, the entry layer) and §6 (`ranking.py`, `train_bpr`, `--rank`) are
-  not merged. This plan relies on their specs and plans, not on code.
-  **Re-read every item below on `main` after §6 merges, before the implementer
-  starts, and revise this plan if any moved** (`evaluate`, `Metrics`,
-  `intra_list_diversity`, `top_k_masked`, `recommend_by_scores`, `train_bpr`,
-  `BprResult`, the model's item embedding attribute names, `explore.main`'s
-  mode group and marker pairs, the layer table).
+- **§4, §5 and §6 merged (re-read 2026-11-30 on `main` at `7e7d03f`).** The
+  items below were re-read there as code, replacing the earlier citations from
+  their specs and plans. Four facts from the real code shape §7: `rank_block`
+  trains both models inline and returns only the rendered block, so §7 needs its
+  own small helper that returns the BPR model's scores (it must not duplicate
+  `rank_block`'s training lines more than needed: share a helper if it can be
+  done without changing `--rank`'s tests); `recommend_by_scores` and
+  `model_recommendations` return **lists only** (no scores) with `K = 10`, so the
+  top-50 candidates with their scores come from `score_items` + `seen_matrix` +
+  `warm_items` + `top_k_masked(k=50)` directly and the scores are read back from
+  the score matrix; `render_ranking_markdown` takes a name-to-`Metrics` mapping
+  (`render_mmr_markdown` is a sibling for `(similarity, λ, Metrics)` rows); and
+  the BPR model's item embedding table is `model.item_emb.weight`.
 - **Greedy-algorithm slips that a plain example hides.** The penalty is
   `max` over picked items (not mean or sum); the first pick has penalty 0; the
   tie rule is the earlier candidate; `λ = 1.0` must ignore the similarity
@@ -58,32 +63,63 @@ intent and B1–B14 of the spec.
 
 ## Verified against the codebase
 
-Re-read on `main` at `696cf26`. **§4, §5 and §6 are not merged**, so
-everything about `metrics`, `baseline`, `model`, `train`, `ranking`, the entry
-layer and the new `explore` modes is cited from their specs and plans:
+Re-read on `main` at `7e7d03f` (§1–§6 merged):
 
-- `src/movie_recommender/` today: `__init__.py`, `config.py`, `data.py`,
-  `explore.py`, `split.py`, `stats.py`; no `rerank.py`, `plots.py`,
-  `metrics.py`, `baseline.py`, `model.py`, `train.py` or `ranking.py`.
-- `pyproject.toml:11` — `"matplotlib>=3.11.2"` declared; `uv.lock` pins it;
-  never imported in `src/` yet.
-- `docs/architecture.md` and `tests/architecture_check.py` — `rerank` is
-  already in `LAYERS["pure"]`; `plots` is not in any layer. This plan adds
-  `plots` to the I/O line of `Modules (layer io)` and `LAYERS["io"]` (after §5
-  the file has four layers; `plots` goes under I/O).
-- `src/movie_recommender/explore.py:15-18,46-` — marker pairs and `main(argv)`
-  (modes added by §4, §5 and §6 join the same mutually exclusive group; `--mmr`
-  and `--figure` join it).
-- `tests/conftest.py`, `tests/fixtures.py`, `tests/test_explore.py`
-  (`block` and `split_block` fixtures with 20 ratings) — the patterns the new
-  tests follow.
-- From the specs (to re-read as code): §4 `Metrics`, `evaluate`,
-  `intra_list_diversity`, `relevant_by_user`, `top_decile_items`; §5
-  `MatrixFactorization` (item embedding table), `TrainConfig`; §6
-  `top_k_masked`, `recommend_by_scores`, `train_bpr`, `--rank`'s block and
-  helpers in `explore.py` for building the split, the validation `EvalSet`,
-  the trained BPR model and the evaluation inputs (the plan expects to reuse
-  them, not to rebuild them).
+- `src/movie_recommender/` today: `__init__.py`, `baseline.py`, `config.py`,
+  `data.py`, `explore.py`, `metrics.py`, `model.py`, `ranking.py`, `split.py`,
+  `stats.py`, `train.py`; no `rerank.py` or `plots.py` yet.
+- `src/movie_recommender/ranking.py:13-100` — `warm_rows`, `seen_matrix(train,
+  n_users, n_items)`, `warm_items(train, n_items)`, `top_k_masked(scores, seen,
+  candidate, k)` (rows are lists of item indices, best first, stable ties to the
+  lower index, shorter when fewer eligible), `recommend_by_scores(scores, users,
+  train, n_users, n_items, k)` (lists only), `positive_pairs`,
+  `sample_negatives`.
+- `src/movie_recommender/model.py:7-50` — `MatrixFactorization` with `user_emb`,
+  `item_emb` (`nn.Embedding(n_items, dim)`, so `item_emb.weight` is the
+  `(n_items, dim)` table of the embedding variant), biases, the `global_mean`
+  buffer, `forward` and `score_items(users)` (`(U, n_items)`).
+- `src/movie_recommender/train.py:27-200` — `TrainConfig`, `TrainResult`,
+  `load_model(path)` (`weights_only=True`, returns `eval()`), `train_mf`, and
+  `BprResult`, `bpr_loss`, `train_bpr(train, val, n_users, n_items, config,
+  checkpoint_path)` (the best model is the checkpoint on disk, as for `train_mf`).
+- `src/movie_recommender/metrics.py:19-175` — `recall_at_k`, `ndcg_at_k`,
+  `intra_list_diversity(recommended, genres, k)` (Jaccard distance over pairs
+  inside the function; there is **no** separate Jaccard helper), `popularity_share`,
+  frozen `Metrics`, `relevant_by_user`, `top_decile_items`, `evaluate(...)`,
+  `render_results_markdown`, `render_ranking_markdown(rows: Mapping[str,
+  Metrics], k, eval_set)`.
+- `src/movie_recommender/explore.py:40-50,78-200` — marker pairs `BEGIN`,
+  `SPLIT_*`, `BASELINE_*`, `MF_*`, `RANK_*`; `K = 10`; `splice_block`,
+  `write_block`; `split_and_val`, `baseline_block`, `mf_block`,
+  `model_recommendations(model, users, train, dataset)` (eval, `no_grad`,
+  `score_items`, `recommend_by_scores`), `rank_block(dataset, config, mse_path,
+  bpr_path)`, and `main(argv=None, *, train_config=None, checkpoint_path=None,
+  bpr_checkpoint_path=None)` with `--write` and a mutually exclusive group
+  `--split` / `--baseline` / `--train` / `--rank` over an `if/elif` chain.
+  `--mmr` joins the group with `MMR_BEGIN`/`MMR_END`, and `--figure PATH` is a
+  separate option (default `notes/accuracy_vs_diversity.png` relative to the
+  repository root; tests pass a `tmp_path`).
+- `tests/architecture_check.py:8-26` — four layers: `LAYERS["pure"]` already
+  lists `rerank` (and `ranking`); `LAYERS["io"]` is `data`, `train`,
+  `coldstart` and **does not** list `plots`; a project import whose target is
+  not in the table is a violation, so `plots` must be added to `LAYERS["io"]`
+  and to `docs/architecture.md`'s `Modules (layer io)` line (line 37), and to
+  the `CLAUDE.md` map, before `explore` imports it. `ALLOWED_PROJECT["io"]` is
+  `{config, pure}`; `explore` (entry) may import `plots`. `matplotlib` is not in
+  `FORBIDDEN_EXTERNAL` (it is for the pure layer's rule set only through the
+  `os`/`pathlib`/network list), so a test must assert that `rerank.py` and
+  `metrics.py` import no `matplotlib` (AC13).
+- `pyproject.toml:11` — `"matplotlib>=3.11.2"` declared, never imported in
+  `src/` yet; `uv.lock` pins it. No new dependency.
+- `notes/results.md` — the `baseline`, `mf` and `rank` blocks, each between its
+  own markers, with hand-written text; `--mmr --write notes/results.md` adds an
+  `mmr` block and the figure link without touching the others.
+- `tests/test_explore.py` — fixtures `block`, `split_block`, `baseline_block`,
+  `mf_data`, `rank_data` (with `_rank_expected`) and the injection pattern
+  (`train_config`, `checkpoint_path`, `bpr_checkpoint_path`); `tests/conftest.py`,
+  `tests/fixtures.py`, `tests/test_ranking.py`, `tests/test_train.py` — the
+  patterns the new tests follow (spy tests on `DataLoader`/`AdamW`, no-data
+  proofs of wiring, distinct-valued fixtures).
 - `pandas` 3.x, `numpy` 2.x, `torch>=2.15.0`, `matplotlib>=3.11.2` per
   `pyproject.toml` / `uv.lock`. No new dependency.
 
@@ -182,8 +218,14 @@ Network and model calls: none.
   from the spec's reading, the implementer follows the code.
 - `--figure` defaults to `notes/accuracy_vs_diversity.png` relative to the
   repository root; tests pass a `tmp_path` instead.
-- If §4's, §5's or §6's real code differs from the specs as read here, the
-  coordinator revises this plan before the implementer starts.
+- The §4, §5 and §6 code was re-read on `main` (see above); no further revision
+  is expected before the implementer starts.
+- Lessons from the §3–§6 reviews apply and are part of the test contract: every
+  wiring line in `explore.py` (the `k = 50` candidate cut-off, `K = 10` for the
+  final lists, the λ sweep values, the figure path default, the marker pair,
+  the catalogue size passed to `evaluate`) needs a **no-data** test that fails
+  when it is mutated; fixtures must have distinct values so a swapped argument
+  changes an outcome; comments must not make claims the tests cannot prove.
 
 ## Progress
 
