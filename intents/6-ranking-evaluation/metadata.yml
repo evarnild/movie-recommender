@@ -8,7 +8,7 @@ review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 6"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
 plan_approved: 2026-11-30 by-agent    # auto: owner "/auto 6" (auto_authorized 2026-11-30); plan revised after §5 merged
-live_checked:
+live_checked: 2026-11-30 by-agent    # owner: "live checked /deliver 6"
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-30 by-agent    # owner: "/auto 6 run the live check"
