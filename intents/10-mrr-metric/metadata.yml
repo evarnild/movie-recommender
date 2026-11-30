@@ -1,0 +1,24 @@
+# generated-by: movie-recommender/intent@0.3.0
+id: 10
+slug: mrr-metric
+type: feature
+status: draft
+title: Add MRR (mean reciprocal rank) to the evaluation harness
+review_tier:
+intent_accepted:
+spec_accepted:
+plan_approved:
+live_checked:
+merged:
+konmari: skip    # owner: "skip konmari step for this project"
+auto_authorized:
+auto_round:
+auto_stopped:
+follows_up:
+links:
+  - intents/4-metrics-popularity-baseline    the harness this extends
+  - intents/6-ranking-evaluation    the rank table it adds a column to
+  - intents/7-mmr-rerank    the mmr table; in flight
+  - intents/9-wrap-up-notes    the notes that would quote it
+blocked_by:
+  - 7    adds render_mmr_markdown and an mmr block in the same files
