@@ -158,3 +158,45 @@ def render_ranking_markdown(rows: Mapping[str, Metrics], k: int, eval_set: EvalS
         )
     lines += ["", f"Users dropped (not in train): {eval_set.n_users_cold:,}"]
     return "\n".join(lines) + "\n"
+
+
+def render_mmr_markdown(
+    rows: Sequence[tuple[str, float, Metrics]], k: int, eval_set: EvalSet
+) -> str:
+    """The MMR sweep: one table per similarity (in order of first appearance).
+
+    `rows` are `(similarity name, lambda, Metrics)`; each similarity needs a lambda = 1.0
+    row, the plain list its recall change is measured from, in percentage points with
+    one decimal and a sign. The header says "lambda" in ASCII so the block prints on
+    consoles that cannot encode the Greek letter.
+    """
+    if not rows:
+        raise ValueError("no rows")
+    groups: dict[str, list[tuple[float, Metrics]]] = {}
+    for name, lam, m in rows:
+        groups.setdefault(name, []).append((lam, m))
+    lines: list[str] = []
+    for name, group in groups.items():
+        base = [m.recall for lam, m in group if lam == 1.0]
+        if not base:
+            raise ValueError(f"similarity {name!r} has no lambda = 1.0 row")
+        lines += [
+            f"Similarity: {name}",
+            "",
+            f"| lambda | Recall@{k} | NDCG@{k} | Coverage | Diversity | Popularity "
+            "| Recall change vs lambda = 1.0 (points) |",
+            "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for lam, m in group:
+            change = f"{100 * (m.recall - base[0]):+.1f}"
+            change = "+0.0" if change == "-0.0" else change
+            lines.append(
+                f"| {lam:.1f} | {m.recall:.4f} | {m.ndcg:.4f} | {m.coverage:.4f} "
+                f"| {m.diversity:.4f} | {m.popularity:.4f} | {change} |"
+            )
+        lines.append("")
+    lines += [
+        f"Users evaluated: {rows[0][2].n_users:,}",
+        f"Users dropped (not in train): {eval_set.n_users_cold:,}",
+    ]
+    return "\n".join(lines) + "\n"

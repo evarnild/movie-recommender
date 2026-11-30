@@ -12,6 +12,7 @@ from movie_recommender.metrics import (
     popularity_share,
     recall_at_k,
     relevant_by_user,
+    render_mmr_markdown,
     render_ranking_markdown,
     render_results_markdown,
     top_decile_items,
@@ -317,3 +318,72 @@ def test_render_ranking_markdown_exact():
     )
     five = render_ranking_markdown(rows, 5, eval_set)
     assert five.splitlines()[0].startswith("| Model | Recall@5 | NDCG@5 | Coverage |")
+
+
+# The MMR sweep block (AC8): exact string, two similarities, signed recall change.
+
+
+def _eval_set(cold):
+    return EvalSet(
+        relevant=pd.DataFrame({"user_idx": [], "item_idx": []}),
+        users=np.arange(999),
+        n_ratings=0,
+        n_users_in_period=0,
+        n_items_in_period=0,
+        n_users_cold=cold,
+        n_items_cold=0,
+        n_ratings_cold=0,
+        n_relevant_raw=0,
+        n_relevant_dropped=0,
+        n_users_without_relevant=0,
+    )
+
+
+def test_render_mmr_markdown_exact():
+    rows = [
+        ("genre", 1.0, Metrics(0.1, 0.2, 0.3, 0.4, 0.5, 69)),
+        ("genre", 0.5, Metrics(0.0871, 0.25, 0.35, 0.45, 0.55, 69)),
+        ("embedding", 1.0, Metrics(0.1, 0.2, 0.3, 0.4, 0.5, 69)),
+        ("embedding", 0.9, Metrics(0.1234, 0.21, 0.31, 0.41, 0.51, 69)),
+        ("embedding", 0.5, Metrics(0.1, 0.22, 0.32, 0.42, 0.52, 69)),
+    ]
+    assert render_mmr_markdown(rows, 10, _eval_set(12)) == (
+        "Similarity: genre\n"
+        "\n"
+        "| lambda | Recall@10 | NDCG@10 | Coverage | Diversity | Popularity "
+        "| Recall change vs lambda = 1.0 (points) |\n"
+        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+        "| 1.0 | 0.1000 | 0.2000 | 0.3000 | 0.4000 | 0.5000 | +0.0 |\n"
+        "| 0.5 | 0.0871 | 0.2500 | 0.3500 | 0.4500 | 0.5500 | -1.3 |\n"
+        "\n"
+        "Similarity: embedding\n"
+        "\n"
+        "| lambda | Recall@10 | NDCG@10 | Coverage | Diversity | Popularity "
+        "| Recall change vs lambda = 1.0 (points) |\n"
+        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+        "| 1.0 | 0.1000 | 0.2000 | 0.3000 | 0.4000 | 0.5000 | +0.0 |\n"
+        "| 0.9 | 0.1234 | 0.2100 | 0.3100 | 0.4100 | 0.5100 | +2.3 |\n"
+        "| 0.5 | 0.1000 | 0.2200 | 0.3200 | 0.4200 | 0.5200 | +0.0 |\n"
+        "\n"
+        "Users evaluated: 69\n"
+        "Users dropped (not in train): 12\n"
+    )
+
+
+def test_render_mmr_markdown_k_in_headers_and_negative_zero_shown_as_plus_zero():
+    rows = [
+        ("genre", 1.0, Metrics(0.5, 0.2, 0.3, 0.4, 0.5, 7)),
+        ("genre", 0.9, Metrics(0.49999, 0.2, 0.3, 0.4, 0.5, 7)),
+    ]
+    text = render_mmr_markdown(rows, 5, _eval_set(0))
+    assert "Recall@5 | NDCG@5" in text
+    assert text.splitlines()[-4].endswith("| +0.0 |")
+    assert "-0.0" not in text
+
+
+def test_render_mmr_markdown_needs_a_lambda_one_row_per_similarity():
+    rows = [("genre", 0.9, Metrics(0.5, 0.2, 0.3, 0.4, 0.5, 7))]
+    with pytest.raises(ValueError):
+        render_mmr_markdown(rows, 10, _eval_set(0))
+    with pytest.raises(ValueError):
+        render_mmr_markdown([], 10, _eval_set(0))
