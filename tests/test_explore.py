@@ -5,7 +5,7 @@ from fixtures import write_movielens
 
 from movie_recommender import explore as explore_module
 from movie_recommender.baseline import recommend_popular
-from movie_recommender.config import checkpoint_dir
+from movie_recommender.config import checkpoint_dir, data_dir
 from movie_recommender.data import load_dataset
 from movie_recommender.explore import (
     BASELINE_BEGIN,
@@ -216,6 +216,42 @@ def baseline_block(tmp_path, monkeypatch):
 def test_baseline_prints_baseline_block(baseline_block, capsys):
     assert main(["--baseline"]) == 0
     assert capsys.readouterr().out == baseline_block
+
+
+def first_hit_mrr(recs, relevant, k=10):
+    """MRR@k by a plain loop over users, written apart from `metrics.mrr_at_k`."""
+    total = 0.0
+    for user, items in recs.items():
+        for rank, item in enumerate(items[:k], start=1):
+            if item in relevant[user]:
+                total += 1 / rank
+                break
+    return total / len(recs)
+
+
+def table_cells(text):
+    """The cells of every `| ... |` line of a block, header first."""
+    return [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in text.splitlines()
+        if line.startswith("|")
+    ]
+
+
+def test_baseline_prints_the_mrr_column_with_the_independently_computed_value(
+    baseline_block, capsys
+):
+    dataset = load_dataset(data_dir())
+    split = time_split(dataset.ratings)
+    val = evaluation_set(split.val, split.train)
+    recs = recommend_popular(split.train, val.users, 10, dataset.n_items)
+    expected = first_hit_mrr(recs, relevant_by_user(val.relevant))
+    assert main(["--baseline"]) == 0
+    header, _, row = table_cells(capsys.readouterr().out)
+    assert header[1:4] == ["Recall@10", "NDCG@10", "MRR@10"]
+    assert 0 < expected < 1  # the fixture scores users with and without a hit
+    assert row[3] == f"{expected:.4f}"
+    assert row[3] != row[2]  # not the NDCG cell
 
 
 def test_baseline_write_creates_file_with_baseline_markers(baseline_block, tmp_path):
@@ -439,6 +475,32 @@ def test_rank_prints_the_block_and_writes_both_checkpoints(rank_data, tmp_path, 
     assert load_model(tmp_path / "r_bpr.pt") is not None
     assert list(rows) == ["popularity", "MF (MSE)", "MF (BPR)"]
     assert expected.count("\n| ") >= 3
+
+
+def test_rank_prints_the_mrr_column_with_the_independently_computed_values(
+    rank_data, tmp_path, capsys
+):
+    assert _run_rank(["--rank"], tmp_path) == 0
+    header, _, *rows = table_cells(capsys.readouterr().out)
+    assert header[1:4] == ["Recall@10", "NDCG@10", "MRR@10"]
+    dataset = load_dataset(data_dir())
+    split = time_split(dataset.ratings)
+    val = evaluation_set(split.val, split.train)
+    relevant = relevant_by_user(val.relevant)
+    recs = {
+        "popularity": recommend_popular(split.train, val.users, 10, dataset.n_items),
+        "MF (MSE)": model_recommendations(
+            load_model(tmp_path / "r_mse.pt"), val.users, split.train, dataset
+        ),
+        "MF (BPR)": model_recommendations(
+            load_model(tmp_path / "r_bpr.pt"), val.users, split.train, dataset
+        ),
+    }
+    assert [row[0] for row in rows] == list(recs)
+    for row in rows:
+        assert row[3] == f"{first_hit_mrr(recs[row[0]], relevant):.4f}"
+        assert row[3] != row[2]
+    assert len({row[3] for row in rows}) == 3  # the three rows differ on MRR
 
 
 def test_rank_popularity_row_is_the_baseline_row(rank_data):

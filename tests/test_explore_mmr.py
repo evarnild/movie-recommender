@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 from fixtures import write_movielens
-from test_explore import _rich_ratings
+from test_explore import _rich_ratings, first_hit_mrr, table_cells
 
 from movie_recommender import explore as explore_module
 from movie_recommender.config import checkpoint_dir, figure_path
@@ -52,6 +52,7 @@ def _expected(dataset, split, val, tmp_path):
     popular = top_decile_items(split.train, dataset.n_items)
     relevant = relevant_by_user(val.relevant)
     rows = []
+    shown = []
     similarities = (
         ("genre", lambda c: jaccard_similarity(dataset.genres, c)),
         ("embedding", lambda c: cosine_similarity(vectors, c)),
@@ -61,7 +62,8 @@ def _expected(dataset, split, val, tmp_path):
             recs = {u: mmr_rerank(c, s, sim(c), 10, lam) for u, (c, s) in candidates.items()}
             metrics = evaluate(recs, relevant, dataset.genres, popular, dataset.n_items, 10)
             rows.append((name, lam, metrics))
-    return rows, model
+            shown.append(recs)
+    return rows, model, shown, relevant
 
 
 @pytest.fixture
@@ -77,11 +79,13 @@ def mmr_data(tmp_path, monkeypatch):
     dataset = load_dataset(data)
     split = time_split(dataset.ratings)
     val = evaluation_set(split.val, split.train)
-    rows, model = _expected(dataset, split, val, tmp_path)
+    rows, model, shown, relevant = _expected(dataset, split, val, tmp_path)
     return {
         "rows": rows,
         "expected": render_mmr_markdown(rows, 10, val),
         "model": model,
+        "shown": shown,
+        "relevant": relevant,
         "dataset": dataset,
         "split": split,
         "val": val,
@@ -101,6 +105,25 @@ def test_prints_the_block_writes_the_checkpoint_and_the_figure(mmr_data, tmp_pat
     assert [(n, lam) for n, lam, _ in mmr_data["rows"]] == [
         (n, lam) for n in ("genre", "embedding") for lam in SWEEP
     ]
+
+
+def test_prints_the_mrr_column_with_the_independently_computed_value_in_every_row(
+    mmr_data, tmp_path, capsys
+):
+    assert _run(["--mmr", "--figure", str(tmp_path / "f.png")], tmp_path) == 0
+    cells = table_cells(capsys.readouterr().out)
+    headers = [row for row in cells if row[0] == "lambda"]
+    rows = [row for row in cells if row[0] not in ("lambda", "---:")]
+    assert len(headers) == 2
+    assert all(h[1:4] == ["Recall@10", "NDCG@10", "MRR@10"] for h in headers)
+    assert len(rows) == len(mmr_data["shown"]) == 12
+    values = []
+    for row, recs in zip(rows, mmr_data["shown"], strict=True):
+        expected = first_hit_mrr(recs, mmr_data["relevant"])
+        values.append(expected)
+        assert row[3] == f"{expected:.4f}"
+        assert row[3] != row[2]
+    assert len({round(v, 4) for v in values}) > 1  # the sweep moves MRR on this fixture
 
 
 def test_lambda_one_is_the_plain_top_ten_of_the_bpr_model_for_both_similarities(mmr_data):
