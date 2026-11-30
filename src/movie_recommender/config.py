@@ -15,3 +15,8 @@ def data_dir() -> Path:
 def checkpoint_dir() -> Path:
     """Return the (gitignored) directory for model checkpoints. Does no I/O."""
     return _REPO_ROOT / "checkpoints"
+
+
+def figure_path() -> Path:
+    """Return the default path of the accuracy-versus-diversity figure. Does no I/O."""
+    return _REPO_ROOT / "notes" / "accuracy_vs_diversity.png"

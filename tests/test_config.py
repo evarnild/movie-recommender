@@ -39,3 +39,11 @@ def test_checkpoint_dir_does_no_io_and_ignores_data_override(monkeypatch, tmp_pa
     monkeypatch.setenv("MOVIELENS_DIR", str(tmp_path / "x"))
     assert checkpoint_dir() == checkpoint_dir()
     assert tmp_path not in checkpoint_dir().parents
+
+
+def test_figure_path_is_the_notes_png_in_the_repo():
+    from movie_recommender.config import figure_path
+
+    path = figure_path()
+    assert path.parts[-2:] == ("notes", "accuracy_vs_diversity.png")
+    assert (path.parent.parent / "pyproject.toml").is_file()
