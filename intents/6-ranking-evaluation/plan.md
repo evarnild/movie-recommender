@@ -164,8 +164,12 @@ Each ends with `npm run verify` green and a commit `§6: <what>`.
 
 1. **`ranking.py` masking and top-k** (B2–B5): tests first (`test_ranking.py`:
    AC2–AC4), then `seen_matrix`, `warm_items`, `top_k_masked`,
-   `recommend_by_scores`; register `ranking` in the layer table and
-   `docs/architecture.md`.
+   `recommend_by_scores`, and the shared `warm_rows(val, train)` (tests first:
+   the rule of `train._warm_rows`, user and item both in train; then switch
+   `train_mf` to it and delete `_warm_rows`, existing `test_train.py` cases
+   unchanged); register `ranking` in the layer table (`LAYERS["pure"]`) and in
+   `docs/architecture.md`'s `Modules (layer pure)` line, and add it to the
+   `CLAUDE.md` map.
 2. **Implicit feedback and negatives** (B6, B7): tests first (AC5, AC6), then
    `positive_pairs` and `sample_negatives`.
 3. **`score_items`** (B1): test first (`test_model.py`: AC1), then the method.
