@@ -13,7 +13,7 @@ merged:
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-30 by-agent    # owner: "/auto 10"
 auto_round:
-auto_stopped:
+auto_stopped: plan found the spec incomplete
 follows_up:
 links:
   - intents/4-metrics-popularity-baseline    the harness this extends
