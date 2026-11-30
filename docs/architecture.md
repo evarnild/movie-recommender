@@ -34,12 +34,13 @@ principles as the project needs; reviews cite them by number.
 
    Modules (layer config): `config`
    Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`, `ranking`
-   Modules (layer io): `data`, `train`, `coldstart`
+   Modules (layer io): `data`, `train`, `coldstart`, `plots`
    Modules (layer entry): `explore`
 
    `config` holds paths only and imports nothing from the project. The I/O
    and orchestration layer reads dataset files (`data`), sets seeds and writes
-   checkpoints (`train`) and downloads an embedding model (`coldstart`). The
+   checkpoints (`train`), downloads an embedding model (`coldstart`) and
+   draws and writes figures (`plots`). The
    entry layer holds the commands (`explore`, the `python -m
    movie_recommender.explore` entry point): they wire the io layer to the
    core and present the result, and nothing imports them. A module that
