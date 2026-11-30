@@ -123,9 +123,9 @@ def test_recommend_by_scores_rejects_misaligned_rows_and_bad_k():
 
 def test_top_k_masked_rejects_mismatched_shapes():
     scores, seen = np.zeros((1, 3)), np.zeros((1, 3), dtype=bool)
-    with pytest.raises(ValueError, match="shapes"):
+    with pytest.raises(ValueError, match="do not agree"):
         top_k_masked(scores, seen, np.ones(2, dtype=bool), 1)
-    with pytest.raises(ValueError, match="shapes"):
+    with pytest.raises(ValueError, match="do not agree"):
         top_k_masked(scores, np.zeros((1, 2), dtype=bool), np.ones(3, dtype=bool), 1)
 
 
@@ -182,3 +182,8 @@ def test_sample_negatives_empty_input():
     empty = np.array([], dtype=np.int64)
     drawn = sample_negatives(empty, np.zeros((1, 3), dtype=bool), np.random.default_rng(0))
     assert len(drawn) == 0
+
+
+def test_top_k_masked_rejects_seen_with_fewer_rows_than_scores():
+    with pytest.raises(ValueError, match="do not agree"):
+        top_k_masked(np.zeros((2, 3)), np.zeros((1, 3), dtype=bool), np.ones(3, dtype=bool), 1)
