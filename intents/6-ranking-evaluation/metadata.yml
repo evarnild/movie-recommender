@@ -11,9 +11,9 @@ plan_approved: 2026-11-30 by-agent    # auto: owner "/auto 6" (auto_authorized 2
 live_checked:
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
-auto_authorized: 2026-11-30 by-agent    # owner: "a /auto 6"
+auto_authorized: 2026-11-30 by-agent    # owner: "/auto 6 run the live check"
 auto_round: 2
-auto_stopped: escalate, owner reads the diff
+auto_stopped: live check owed
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from
