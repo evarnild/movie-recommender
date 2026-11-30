@@ -7,13 +7,13 @@ title: Step 7 (optional): cold start from text embeddings
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 8"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
-plan_approved: 2026-11-27 by-agent    # auto: owner "/auto 8" (auto_authorized 2026-11-27)
+plan_approved: 2026-11-30 by-agent    # auto: owner "/auto 8" (auto_authorized 2026-11-30); plan revised after §6 merged
 live_checked:
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
-auto_authorized: 2026-11-27 by-agent    # owner: "/auto 8"
+auto_authorized: 2026-11-30 by-agent    # owner: "/auto 7 /auto 8"
 auto_round:
-auto_stopped: blocked by 6
+auto_stopped: waiting for 7 to merge, same files
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from

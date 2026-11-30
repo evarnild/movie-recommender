@@ -18,13 +18,18 @@ is every outcome bullet of the intent and B1–B14 of the spec.
 
 ## Risks
 
-- **Built on unmerged bases.** §4 (metrics: `recall_at_k`, `ndcg_at_k`), §5
-  (entry layer, `explore` mode group) and §6 (the `--rank` pattern) are not
-  merged; this plan relies on their specs and plans, not on code.
-  **Re-read every item below on `main` after §6 merges, before the implementer
-  starts, and revise this plan if any moved** (the per-list metric signatures,
-  `RELEVANT_MIN_RATING`, `explore.main`'s mutually exclusive group and its
-  keyword-only test injection, the marker pairs, the layer table).
+- **§4, §5 and §6 merged (re-read 2026-11-30 on `main` at `7e7d03f`).** The
+  items below were re-read there as code, replacing the earlier citations from
+  their specs and plans.
+- **Overlap with §7, which is being built now.** §7 and §8 both edit
+  `explore.py` (a new mode, marker constants and the docstring), the layer table
+  (`tests/architecture_check.py`, `docs/architecture.md`, the `CLAUDE.md` map),
+  the README command block and `notes/results.md`. Built in parallel they would
+  conflict at merge time, and a conflict resolved after review is unreviewed
+  change. The coordinator therefore builds §8 **after §7 is merged** and
+  re-reads those files then (the plan is otherwise ready). If the owner asks to
+  run §8 in parallel anyway, the second branch to merge needs a conflict
+  resolution and a new review round.
 - **The dependency is the main risk.** `sentence-transformers` brings a large
   tree on top of `torch` (it requires `transformers`, `huggingface_hub`,
   `scikit-learn`, `scipy`, `Pillow` and more) and the model downloads a few
@@ -59,42 +64,54 @@ is every outcome bullet of the intent and B1–B14 of the spec.
 
 ## Verified against the codebase
 
-Re-read on `main` at `51b2146`. **§4, §5 and §6 are not merged**, so everything
-about `metrics`, `model`, `train`, `ranking`, the entry layer and the new
-`explore` modes is cited from their specs and plans:
+Re-read on `main` at `7e7d03f` (§1–§6 merged; §7 not yet merged):
 
-- `pyproject.toml:10-15` — `dependencies = ["matplotlib>=3.11.2", "numpy>=…",
-  "pandas>=…", "torch>=2.15.0"]`; no `[project.optional-dependencies]` table
-  yet; `[dependency-groups] dev = ["pytest", "ruff"]`.
-- `src/movie_recommender/` today: `__init__.py`, `config.py`, `data.py`,
-  `explore.py`, `split.py`, `stats.py`; no `coldstart.py`, `newitems.py`,
-  `metrics.py`.
+- `pyproject.toml:10-15` — `dependencies = ["matplotlib>=3.11.2",
+  "numpy>=2.5.5", "pandas>=3.1.1", "torch>=2.15.0"]`; no
+  `[project.optional-dependencies]` table; `[dependency-groups] dev = ["pytest",
+  "ruff"]`; no `sentence-transformers` anywhere in `pyproject.toml` or
+  `uv.lock`.
+- `src/movie_recommender/` today: `__init__.py`, `baseline.py`, `config.py`,
+  `data.py`, `explore.py`, `metrics.py`, `model.py`, `ranking.py`, `split.py`,
+  `stats.py`, `train.py`; no `coldstart.py` and no `newitems.py`.
+- `src/movie_recommender/metrics.py:19-40` — `recall_at_k(recommended,
+  relevant, k)` and `ndcg_at_k(recommended, relevant, k)` (per-list, 1-based
+  rank discount, `|relevant|` denominator): `newitems.py` reuses them, not copies.
 - `src/movie_recommender/split.py:65` — `RELEVANT_MIN_RATING = 4` (imported by
   `newitems.py`; one home); `Split.train` frame columns `user_idx`, `item_idx`,
   `rating`, `timestamp`.
 - `src/movie_recommender/data.py:21-38` — `Dataset` with `items` (columns
   `item_id`, `title`, `release_date`), `genre_names`, `genres` (`(n_items, 19)`
   `uint8`), `n_items`: the pieces `item_texts` consumes.
-- `src/movie_recommender/explore.py:15-18,46-` — marker pairs and `main(argv)`
-  (modes added by §4, §5, §6 join the same mutually exclusive group; `--coldstart`
-  joins it; the keyword-only injection for tests is the pattern §5 sets).
-- `docs/architecture.md` and `tests/architecture_check.py` — `coldstart` is
-  already in `LAYERS["io"]` and in the `Modules (layer io)` line; `newitems` is
-  not in any layer (this plan adds it to the pure line and `LAYERS["pure"]`);
-  `FORBIDDEN_EXTERNAL` already lists `sentence_transformers` and
+- `src/movie_recommender/ranking.py` — `seen_matrix`, `warm_items` and friends
+  exist; `newitems.py` does not need them (it ranks only the 50 new items) and
+  must not import `ranking` unless it actually reuses something (principle 5).
+- `src/movie_recommender/explore.py:40-50,78-200` — marker pairs through
+  `RANK_*`, `K = 10`, `splice_block`/`write_block`, `split_and_val`, the block
+  builders (`baseline_block`, `mf_block`, `rank_block`) and `main(argv=None, *,
+  train_config=None, checkpoint_path=None, bpr_checkpoint_path=None)` with `--write`
+  and a mutually exclusive group `--split` / `--baseline` / `--train` / `--rank`
+  over an `if/elif` chain (§7 adds `--mmr` and `--figure`). `--coldstart` joins
+  the group with `COLDSTART_BEGIN`/`COLDSTART_END`, and `main` gains a
+  keyword-only `embedder` (a callable) so tests never import the library.
+- `tests/architecture_check.py:8-26` and `docs/architecture.md:35-38` — four
+  layers; `coldstart` is already in `LAYERS["io"]` and in the `Modules (layer
+  io)` line; `newitems` is not in any layer: this plan adds it to
+  `LAYERS["pure"]` and the pure line, and to the `CLAUDE.md` map, **before**
+  `explore` imports it (a project import whose target is not in the table is a
+  violation). `FORBIDDEN_EXTERNAL` already lists `sentence_transformers` and
   `huggingface_hub` for the pure layer.
-- `REVIEW-POLICY.md` — `coldstart.py` is a named live-check path and Reviewed
-  by meaning (network).
-- `tests/conftest.py`, `tests/fixtures.py`, `tests/test_explore.py`
-  (`block` and `split_block` fixtures with 20 ratings) — the patterns the new
-  tests follow.
-- From the specs (to re-read as code): §4 `recall_at_k(recommended, relevant,
-  k)` and `ndcg_at_k`; §5 entry-layer rules and `explore.main` injection;
-  §6's `--rank` structure in `explore.py`.
+- `REVIEW-POLICY.md` — `coldstart.py` is a named live-check path and Reviewed by
+  meaning (network).
+- `tests/test_explore.py` (the `block`, `split_block`, `baseline_block`,
+  `mf_data`, `rank_data` fixtures and the injection pattern), `tests/conftest.py`,
+  `tests/fixtures.py`, `tests/test_ranking.py` and `tests/test_train.py` — the
+  patterns the new tests follow (spy tests, distinct-valued fixtures, no-data
+  proofs of wiring).
 - `pandas` 3.x, `numpy` 2.x, `torch>=2.15.0` per `pyproject.toml` / `uv.lock`.
   The one new dependency is the optional extra `coldstart =
-  ["sentence-transformers>=…"]` (a version range chosen by the implementer at
-  the lock step and recorded).
+  ["sentence-transformers>=…"]` (a version range chosen by the implementer at the
+  lock step and recorded).
 
 ## Where this goes
 
@@ -204,8 +221,15 @@ one documented implementer run).
 - If the real model download is impossible in the implementer's environment,
   the work stops at subtask 5 and is reported; nothing is faked into
   `notes/results.md`.
-- If §4's, §5's or §6's real code differs from the specs as read here, the
-  coordinator revises this plan before the implementer starts.
+- The §4, §5 and §6 code was re-read on `main` (see above); the §7 overlap is
+  handled by building §8 after §7 merges, with a re-read of `explore.py`, the
+  layer files and the notes at that point.
+- Lessons from the §3–§6 reviews are part of the test contract: every wiring line
+  in `explore.py` (`n_new = 50`, `min_ratings = 30`, `min_profile = 3`, `k = 10`,
+  100 draws, the seed, the marker pair, the injected embedder) needs a **no-data**
+  test that fails when it is mutated; fixtures must have distinct values so a
+  swapped argument changes an outcome; comments must not claim what no test
+  proves.
 
 ## Progress
 
