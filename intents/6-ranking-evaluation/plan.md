@@ -17,14 +17,20 @@ This is every outcome bullet of the intent and B1–B13 of the spec.
 
 ## Risks
 
-- **Built on two unmerged bases.** §4 (metrics, baseline, `explore --baseline`,
-  `notes/results.md`) is in review now; §5 (model, `train.py`, `TrainConfig`,
-  checkpoints, the entry layer, `--train`) is blocked behind it. This plan
-  relies on both specs and plans, not on code. **Re-read every item below on
-  `main` after §5 merges, before the implementer starts, and revise this plan
-  if any moved** (`evaluate`'s signature, `Metrics`, `recommend_popular`,
-  `TrainConfig`, `train_mf`, `save_checkpoint`/`load_model`, `explore.main`'s
-  mutually exclusive mode group, the marker pairs, the entry layer rules).
+- **§4 and §5 merged (re-read 2026-11-30 on `main` at `6c18d9b`).** The items
+  below were re-read there as code, replacing the earlier citations from their
+  specs and plans. Three facts from the real code change how §6 is built:
+  `train_mf` returns only a `TrainResult` and leaves the best model on disk, so
+  `--rank` loads the MSE model with `load_model(path)` after `train_mf`; the
+  `main` injection parameters today are `train_config` and `checkpoint_path`
+  (no BPR path yet); and `_warm_rows` lives privately in `train.py`.
+- **One home for the warm-row rule (principle 5).** §5's review noted that
+  `train._warm_rows` restates `split.evaluation_set`'s cold rule. B9.4 needs the
+  same rule for validation positives. Move the rule to one pure function in
+  `ranking.py` (`warm_rows(val, train)`), have `train_mf` and `train_bpr` both
+  use it, and delete the private copy. Every existing `test_train.py` case stays
+  green **unchanged**; this is the only edit to §5's code beyond `train.py`'s new
+  function and `model.py`'s `score_items`.
 - **Masking mistakes silently inflate or deflate scores.** The mask is
   "any train rating" (not only ratings ≥ 4); validation-only items must stay
   rankable (§4 AC8's rule); cold items are excluded as candidates for every
@@ -56,39 +62,76 @@ This is every outcome bullet of the intent and B1–B13 of the spec.
 
 ## Verified against the codebase
 
-Re-read on `main` at `5fc62ad`. **§4 and §5 are not merged**, so everything
-about `metrics`, `baseline`, `model`, `train`, the entry layer and the new
-`explore` modes is cited from their specs and plans:
+Re-read on `main` at `6c18d9b` (§1–§5 merged):
 
-- `src/movie_recommender/` today: `__init__.py`, `config.py`, `data.py`,
-  `explore.py`, `split.py`, `stats.py`; no `metrics.py`, `baseline.py`,
-  `model.py`, `train.py` or `ranking.py` yet.
-- `src/movie_recommender/split.py:65` — `RELEVANT_MIN_RATING = 4` (the
-  positive threshold for B6, imported from here: one home); `EvalSet`
-  (`relevant`, `users`, the counts) and `evaluation_set`.
-- `src/movie_recommender/explore.py:15-18,46-` — marker pairs and `main(argv)`
-  with the `--split` branch (§4 adds `--baseline`, §5 `--train`; this plan adds
-  `--rank` to the same mutually exclusive group).
-- `tests/architecture_check.py` and `docs/architecture.md` — three layers and
-  the one recorded exception **today**; §5 replaces them with four layers
-  (entry holding `explore`). This plan's `ranking` joins the pure line of
-  `Modules (layer pure)` and `LAYERS["pure"]`.
-- `tests/conftest.py`, `tests/fixtures.py`, `tests/test_explore.py`
-  (`block` and `split_block` fixtures with 20 ratings) — the patterns the new
-  tests follow.
-- From the specs (to re-read as code): §4 `evaluate`, `Metrics`,
-  `relevant_by_user`, `top_decile_items`, `popularity_ranking`,
-  `recommend_popular`, `render_results_markdown`, `split_and_val` helper and
-  `K = 10` in `explore.py`; §5 `MatrixFactorization(n_users, n_items, dim,
-  global_mean)`, `TrainConfig`, `train_mf`, `TrainResult`, `ratings_dataset`,
-  `save_checkpoint`, `load_model`, `checkpoint_dir()`, `--train` markers.
+- `src/movie_recommender/model.py:7-40` — `MatrixFactorization(n_users, n_items,
+  dim=32, global_mean=0.0)` with `user_emb`, `item_emb`, `user_bias`,
+  `item_bias` (an `nn.Embedding` of width 1 each) and the `global_mean`
+  buffer; `forward(users, items)` checks equal shapes and returns
+  `global_mean + user_bias + item_bias + dot` of shape `(B,)`. `score_items`
+  does not exist yet; it must equal `forward` entry by entry (B1, I7).
+- `src/movie_recommender/train.py:19-66,72-` — frozen `TrainConfig` (`dim=32`,
+  `lr=0.005`, `weight_decay=0.01`, `batch_size=1024`, `max_epochs=50`,
+  `patience=3`, `seed=0`), frozen `TrainResult` (plain floats and lists:
+  `train_loss`, `val_rmse`, `best_epoch`, `baseline_rmse`, `n_val_rows`,
+  `n_train_rows`, `stopped_early`), `ratings_dataset(frame)`,
+  `save_checkpoint(path, model, n_users, n_items, dim)`, `load_model(path)`
+  (`weights_only=True`, returns the model in `eval()`), `_warm_rows(val, train)`
+  and `train_mf(train, val, n_users, n_items, config, checkpoint_path)`:
+  `torch.manual_seed`, train-only mean, `AdamW`, seeded `DataLoader`, strict
+  improvement, `patience`, a checkpoint on each improvement, **returns only
+  `TrainResult`**. The checkpoint format is model-agnostic for this
+  architecture, so `load_model` loads a BPR checkpoint too.
+- `src/movie_recommender/config.py:15` — `checkpoint_dir()` (`<repo>/checkpoints`,
+  gitignored at `.gitignore:12`).
+- `src/movie_recommender/explore.py:34-42,90-140` — marker pairs `BEGIN`,
+  `SPLIT_*`, `BASELINE_*`, `MF_*`; `K = 10`; `split_and_val`, `baseline_block`,
+  `mf_block(dataset, config, checkpoint_path)`; `main(argv=None, *,
+  train_config=None, checkpoint_path=None)` with `--write` and a mutually
+  exclusive group `--split` / `--baseline` / `--train`, an `if/elif` chain
+  choosing block and markers, and `train_config or TrainConfig()` /
+  `checkpoint_path or checkpoint_dir() / "mf.pt"` for `--train`. `--rank` joins
+  the group with `RANK_BEGIN`/`RANK_END`, and `main` gains a keyword-only
+  `bpr_checkpoint_path` (default `checkpoint_dir() / "mf_bpr.pt"`); the MSE model
+  uses the existing `train_config`/`checkpoint_path`.
+- `src/movie_recommender/metrics.py:19-137` — `recall_at_k`, `ndcg_at_k`,
+  `intra_list_diversity`, `popularity_share`, frozen `Metrics`,
+  `relevant_by_user(relevant)`, `top_decile_items(train, n_items)`,
+  `evaluate(recommendations, relevant_by_user, genres, popular, n_items, k)`,
+  `render_results_markdown(metrics, k, eval_set)` (one row, "popularity");
+  `render_ranking_markdown` goes beside it. `src/movie_recommender/baseline.py:7,17`
+  — `popularity_ranking`, `recommend_popular(train, users, k, n_items)`.
+- `src/movie_recommender/split.py:16-20,29,65-80` — `Split`, `time_split`,
+  `RELEVANT_MIN_RATING = 4`, frozen `EvalSet` (`relevant`, `users`, the counts)
+  and `evaluation_set`.
+- `src/movie_recommender/stats.py:114` — `render_mf_markdown(result)` (takes the
+  result only; the formatting style `render_ranking_markdown` follows).
+- `tests/architecture_check.py:8-26` — four layers: `LAYERS` = config /
+  pure (`split`, `metrics`, `baseline`, `rerank`, `model`, `stats`) / io (`data`,
+  `train`, `coldstart`) / entry (`explore`); `ALLOWED_PROJECT` with `entry`
+  allowed to import config, pure and io; a project import whose target is not in
+  the table is a violation (§5 AC17), so `ranking` **must** be added to
+  `LAYERS["pure"]` and to `docs/architecture.md`'s `Modules (layer pure)` line
+  or `train.py`/`explore.py` importing it fails the real-tree test.
+- `docs/architecture.md` — four layers, the `Modules (layer …)` lines, an empty
+  Recorded exceptions table; `CLAUDE.md` Architecture map (four layers).
+- `notes/results.md` — the `baseline` block (popularity: 0.0961 / 0.1117 /
+  0.0434 / 0.8271 / 1.0000, 69 users evaluated, 116 dropped) and the `mf` block
+  (RMSE 0.9722 vs 1.0751, 9.6%), each between its own markers, with hand-written
+  text around them; `--rank --write notes/results.md` adds a `rank` block
+  without touching the others.
+- `tests/test_train.py`, `tests/test_train_real.py`, `tests/test_explore.py`
+  (`block`, `split_block`, `baseline_block`, `mf_data` fixtures and the
+  injection pattern), `tests/test_model.py`, `tests/fixtures.py`,
+  `tests/conftest.py` — the patterns the new tests follow.
 - `pandas` 3.x, `numpy` 2.x, `torch>=2.15.0` per `pyproject.toml` / `uv.lock`.
   No new dependency.
 
 ## Where this goes
 
 - **Modules touched:** `src/movie_recommender/model.py` (`score_items`),
-  `src/movie_recommender/train.py` (`bpr_loss`, `BprResult`, `train_bpr`),
+  `src/movie_recommender/train.py` (`bpr_loss`, `BprResult`, `train_bpr`, and
+  `_warm_rows` replaced by the shared `ranking.warm_rows`),
   `src/movie_recommender/metrics.py` (`render_ranking_markdown`),
   `src/movie_recommender/explore.py` (the `--rank` mode),
   `tests/architecture_check.py` and `docs/architecture.md` (`ranking` in the
@@ -183,14 +226,15 @@ Network and model calls: none.
 
 - `train_bpr` takes the same `TrainConfig` as `train_mf`; the BPR default
   checkpoint path is `checkpoint_dir() / "mf_bpr.pt"`.
-- `main` has keyword-only injection parameters for tests (as §5's `--train`
-  does); `--rank` reuses §5's injection parameters for the MSE config and adds
-  one for the BPR config if needed.
+- `main`'s keyword-only test injection is `train_config` and `checkpoint_path`
+  today (§5); `--rank` reuses both for the MSE model and the shared config, and
+  adds `bpr_checkpoint_path` for the BPR checkpoint (default
+  `checkpoint_dir() / "mf_bpr.pt"`).
 - Wall-clock time and any run-to-run variation are recorded in Progress; if the
   committed `rank` block proves machine-dependent (AC14), the implementer says
   so rather than loosening the test.
-- If §4's or §5's real code differs from the specs as read here, the
-  coordinator revises this plan before the implementer starts.
+- The §4 and §5 code was re-read on `main` (see above); no further revision is
+  expected before the implementer starts.
 
 ## Progress
 
