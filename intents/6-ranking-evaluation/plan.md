@@ -248,10 +248,9 @@ this line is the implementer's to edit. -->
 
 ### 2026-11-30: subtasks 1-7 (implementer)
 
-Commits: `2a67b5c` ranking.py masking, top-k and shared `warm_rows`; `3d7e0e9`-range
-commits follow in `git log` order for positive pairs and negatives, `score_items`,
-BPR, `render_ranking_markdown`, `explore --rank`, and the real-data test with the
-notes (final commit).
+Commits: `2a67b5c` ranking.py masking, top-k, shared `warm_rows`; `2e1d339` positive pairs and
+negatives; `1abb136` `score_items`; `b6608ee` BPR; `922e2b7` `render_ranking_markdown`;
+`8ee81ad` `explore --rank`; `0056f42` real-data tests, notes, progress.
 
 - Shipped: `ranking.py` (`warm_rows`, `seen_matrix`, `warm_items`, `top_k_masked`,
   `recommend_by_scores`, `positive_pairs`, `sample_negatives`), registered in

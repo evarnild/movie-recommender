@@ -2,7 +2,7 @@
 id: 6
 slug: ranking-evaluation
 type: feature
-status: draft
+status: in-review
 title: Step 5: from rating prediction to ranking (MSE vs BPR)
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 6"
