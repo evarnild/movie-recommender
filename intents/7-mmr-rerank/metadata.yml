@@ -2,18 +2,18 @@
 id: 7
 slug: mmr-rerank
 type: feature
-status: draft
+status: in-review
 title: Step 6: diversity re-ranking with MMR
 review_tier:
 intent_accepted: 2026-11-27 by-agent    # owner: "accept 7"
 spec_accepted: 2026-11-27 by-agent    # owner: "yes" to the spec stop
 plan_approved: 2026-11-30 by-agent    # auto: owner "/auto 7" (auto_authorized 2026-11-30); plan revised after §6 merged
-live_checked:
+live_checked: 2026-11-30 by-agent    # owner: "live checked, /deliver 7"
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
 auto_authorized: 2026-11-30 by-agent    # owner: "/auto 7 /auto 8"
-auto_round:
-auto_stopped:
+auto_round: 2
+auto_stopped: live check owed
 follows_up:
 links:
   - docs/tutor-brief.md    the step this intent comes from

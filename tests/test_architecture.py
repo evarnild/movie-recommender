@@ -102,3 +102,29 @@ def test_recorded_exceptions_table_is_empty():
     rows = [ln for ln in section.splitlines() if ln.startswith("|")]
     assert rows == []
     assert "(none yet)" in section
+
+
+def test_pure_modules_of_the_mmr_step_import_no_matplotlib():
+    # rerank and metrics are arrays and lists; drawing belongs to `plots`
+    import ast
+
+    for name in ("rerank", "metrics"):
+        tree = ast.parse((PACKAGE_DIR / f"{name}.py").read_text(encoding="utf-8"))
+        imported = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported += [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.append(node.module)
+        assert not [m for m in imported if m.split(".")[0] == "matplotlib"], name
+
+
+def test_plots_is_io_layer_and_may_not_import_data_or_explore():
+    assert (
+        check_source("plots", "import matplotlib\nfrom movie_recommender.metrics import Metrics\n")
+        == []
+    )
+    assert check_source("plots", "from movie_recommender.data import load_dataset\n") != []
+    assert check_source("plots", "from movie_recommender import explore\n") != []
+    assert check_source("explore", "from movie_recommender import plots\n") == []
+    assert check_source("metrics", "from movie_recommender import plots\n") != []

@@ -160,7 +160,8 @@ down only (`tests/test_architecture.py` enforces it from the imports):
    `huggingface_hub`, never call `torch.save` or `torch.load`, and never import
    `data`, `train`, `coldstart` or `explore`.
 3. **I/O and orchestration**: `data` (reads the dataset files), `train`
-   (seeds, loops, checkpoints), `coldstart` (downloads an embedding model).
+   (seeds, loops, checkpoints), `coldstart` (downloads an embedding model), `plots`
+   (draws a figure with matplotlib and writes the PNG).
 4. **Entry**: `explore`, its only member (the `python -m movie_recommender.explore` entry
    point). It may import `config`, the pure core and the I/O layer, so it
    wires `data` to `train` and `stats` with no recorded exception; nothing

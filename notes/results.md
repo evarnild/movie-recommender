@@ -61,3 +61,44 @@ Who wins on each of the five metrics (higher is better except for Popularity, wh
 The expected lesson held: the model trained on rating error did **not** beat popularity on Recall@10 (0.0467 against 0.0961), and it is also behind on NDCG@10 (0.0584 against 0.1117). Predicting ratings well, which this model does (see the RMSE in the block above), is a different task from putting the few items a user will like at the top of a list: MSE spends its effort on getting the rating of every observed pair right, including low ratings, and nothing in the loss asks that liked items outrank unliked ones. Switching to BPR, whose loss compares a liked item with an unrated one directly, helped a great deal: Recall@10 rose from 0.0467 to 0.0874 and NDCG@10 from 0.0584 to 0.1187. BPR did **not** beat popularity on Recall@10 (0.0874 against 0.0961); it was ahead on NDCG@10 (0.1187 against 0.1117) and on Coverage (0.1243 against 0.0434), and its lists are less popularity-driven (Popularity share 0.8391 against 1.0000), at a slightly lower Diversity.
 
 These differences should not be over-read. Only **69 users** are scored (116 more first appear after the train period and are dropped), so one user more or less moves a Recall figure noticeably, and the gaps between popularity and MF (BPR) on Recall@10 and NDCG@10 are small enough to be noise. The firm findings are the large ones: MF (MSE) is clearly behind on the accuracy metrics, BPR clearly improves on it, and both models spread recommendations over more of the catalogue than popularity does. One more caution: both models choose their epoch by early stopping on the same validation period that this table scores, while popularity has no such selection, so the model rows are slightly flattered relative to the popularity row. Nothing was tuned: both models use the default settings, the train period is the only data they learn from, and the comparison is reported as it came out.
+
+## Diversity re-ranking (MMR)
+
+The BPR model's top 50 for each validation user are re-ranked greedily down to 10 by Maximal Marginal Relevance: each pick maximises `lambda * relevance - (1 - lambda) * (largest similarity to the items already picked)`, with relevance scaled to [0, 1] per user. At `lambda = 1.0` that is the plain top 10 (it equals the MF (BPR) row above); lowering `lambda` trades relevance for variety. Two similarities are compared on the same candidate lists: genre Jaccard similarity (the main curve) and cosine similarity between the model's item embeddings (the variant). The figure plots Recall@10 against Diversity (the measure of the table), with each marker labelled by `lambda` and by the share of the catalogue recommended at that `lambda`: ![Accuracy versus diversity](accuracy_vs_diversity.png)
+
+<!-- mmr:begin -->
+Similarity: genre
+
+| lambda | Recall@10 | NDCG@10 | Coverage | Diversity | Popularity | Recall change vs lambda = 1.0 (points) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.0 | 0.0874 | 0.1187 | 0.1243 | 0.7934 | 0.8391 | +0.0 |
+| 0.9 | 0.0879 | 0.1163 | 0.1278 | 0.8108 | 0.8449 | +0.0 |
+| 0.8 | 0.0858 | 0.1139 | 0.1278 | 0.8354 | 0.8449 | -0.2 |
+| 0.7 | 0.0833 | 0.1157 | 0.1278 | 0.8593 | 0.8464 | -0.4 |
+| 0.6 | 0.0767 | 0.1090 | 0.1296 | 0.8734 | 0.8406 | -1.1 |
+| 0.5 | 0.0783 | 0.1105 | 0.1278 | 0.8875 | 0.8275 | -0.9 |
+
+Similarity: embedding
+
+| lambda | Recall@10 | NDCG@10 | Coverage | Diversity | Popularity | Recall change vs lambda = 1.0 (points) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.0 | 0.0874 | 0.1187 | 0.1243 | 0.7934 | 0.8391 | +0.0 |
+| 0.9 | 0.0874 | 0.1186 | 0.1266 | 0.7928 | 0.8333 | +0.0 |
+| 0.8 | 0.0874 | 0.1181 | 0.1296 | 0.7951 | 0.8261 | +0.0 |
+| 0.7 | 0.0885 | 0.1187 | 0.1314 | 0.7931 | 0.8159 | +0.1 |
+| 0.6 | 0.0901 | 0.1186 | 0.1361 | 0.7923 | 0.8000 | +0.3 |
+| 0.5 | 0.0980 | 0.1222 | 0.1433 | 0.7934 | 0.7884 | +1.1 |
+
+Users evaluated: 69
+Users dropped (not in train): 116
+<!-- mmr:end -->
+
+## What the re-ranking says
+
+**What diversity costs in recall.** With the genre similarity, Diversity rises steadily as `lambda` falls, from 0.7934 at `lambda = 1.0` to 0.8875 at `lambda = 0.5`, and Recall@10 ends lower: the change against `lambda = 1.0` is +0.0 points at 0.9 (Recall@10 0.0879 against 0.0874, too small to read), -0.2 at 0.8, -0.4 at 0.7, -1.1 at 0.6 and -0.9 at 0.5. So the whole gain from 0.7934 to 0.8875 diversity costs about one point of Recall@10 or less, and the loss is not monotone (0.6 is lower than 0.5), which is what noise looks like. Coverage moves little (0.1243 at `lambda = 1.0`, 0.1278 at 0.5, at most 0.1296), so the gain is inside each list, not a wider spread over the catalogue. The Popularity share falls only slightly (0.8391 to 0.8275).
+
+**Do the two similarities tell the same story?** No. The embedding variant leaves genre Diversity where it was (0.7934 at `lambda = 1.0` and again at 0.5), because it keeps lists apart in the model's latent space, not in genre. What it changes is Coverage (0.1243 to 0.1433) and the Popularity share (0.8391 to 0.7884), and its Recall@10 goes up slightly (0.0874 to 0.0980, +1.1 points) rather than down. Plotted against genre Diversity the embedding curve is therefore almost vertical, and the two curves answer different questions: genre MMR buys variety of genre at a small recall price, embedding MMR buys breadth and less popular items without a visible price here.
+
+**How far to trust it.** Only **69 users** are scored, so a one-point change in Recall@10 is within what a few users could produce, and the curves above should be read for their direction, not their decimals. The embedding gain in Recall@10 in particular is a small-sample result that I would not call a finding. Nothing was tuned: the `lambda` values are the brief's, relevance is min-max scaled per user, the model is the default BPR model, and the curves are reported as they came out.
+
+**The editorial point.** How much diversity to give up accuracy for is a policy choice, not a model default. For a public broadcaster I would make the diversity floor an editorial decision, set and published by the people who own the editorial mission, and report it next to engagement (here Recall@10 and NDCG@10), so the cost of the floor is visible each time it is changed.

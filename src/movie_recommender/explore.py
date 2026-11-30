@@ -6,6 +6,7 @@ python -m movie_recommender.explore --split --write notes/split.md
 python -m movie_recommender.explore --baseline --write notes/results.md
 python -m movie_recommender.explore --train --write notes/results.md
 python -m movie_recommender.explore --rank --write notes/results.md
+python -m movie_recommender.explore --mmr --write notes/results.md
 """
 
 import argparse
@@ -16,17 +17,26 @@ import torch
 from pandas import DataFrame
 
 from movie_recommender.baseline import recommend_popular
-from movie_recommender.config import checkpoint_dir
+from movie_recommender.config import checkpoint_dir, figure_path
 from movie_recommender.data import Dataset, load_dataset
 from movie_recommender.metrics import (
+    Metrics,
     evaluate,
     relevant_by_user,
+    render_mmr_markdown,
     render_ranking_markdown,
     render_results_markdown,
     top_decile_items,
 )
 from movie_recommender.model import MatrixFactorization
-from movie_recommender.ranking import recommend_by_scores
+from movie_recommender.plots import plot_tradeoff, save_figure
+from movie_recommender.ranking import (
+    recommend_by_scores,
+    seen_matrix,
+    top_k_masked,
+    warm_items,
+)
+from movie_recommender.rerank import cosine_similarity, jaccard_similarity, rerank_users
 from movie_recommender.split import (
     EvalSet,
     Split,
@@ -47,7 +57,11 @@ MF_BEGIN = "<!-- mf:begin -->"
 MF_END = "<!-- mf:end -->"
 RANK_BEGIN = "<!-- rank:begin -->"
 RANK_END = "<!-- rank:end -->"
+MMR_BEGIN = "<!-- mmr:begin -->"
+MMR_END = "<!-- mmr:end -->"
 K = 10  # the cut-off of the results table (validation only, never test)
+CANDIDATES = 50  # the model's top list that MMR re-ranks down to K
+LAMBDAS = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5)  # the sweep, from the plain list towards diversity
 
 
 def splice_block(text: str, block: str, begin: str = BEGIN, end: str = END) -> str:
@@ -137,6 +151,53 @@ def rank_block(dataset: Dataset, config: TrainConfig, mse_path: Path, bpr_path: 
     return render_ranking_markdown(rows, K, val)
 
 
+def mmr_rows(
+    model: MatrixFactorization, dataset: Dataset, split: Split, val: EvalSet
+) -> list[tuple[str, float, Metrics]]:
+    """The lambda sweep over the model's top `CANDIDATES`, for each similarity.
+
+    Both similarities re-rank the same candidate lists. They are chosen as
+    `recommend_by_scores` chooses (warm items, train items masked) but kept with their
+    scores, which that function does not return.
+    """
+    model.eval()
+    with torch.no_grad():
+        scores = model.score_items(torch.tensor(val.users, dtype=torch.int64)).numpy()
+    users = np.asarray(val.users, dtype=np.int64)
+    seen = seen_matrix(split.train, dataset.n_users, dataset.n_items)[users]
+    lists = top_k_masked(scores, seen, warm_items(split.train, dataset.n_items), CANDIDATES)
+    candidates = {
+        int(user): (items, [float(scores[row, item]) for item in items])
+        for row, (user, items) in enumerate(zip(users, lists, strict=True))
+    }
+    vectors = model.item_emb.weight.detach().numpy()
+    popular = top_decile_items(split.train, dataset.n_items)
+    relevant = relevant_by_user(val.relevant)
+    similarities = {
+        "genre": lambda items: jaccard_similarity(dataset.genres, items),
+        "embedding": lambda items: cosine_similarity(vectors, items),
+    }
+    rows = []
+    for name, similarity_of in similarities.items():
+        for lam in LAMBDAS:
+            recommendations = rerank_users(candidates, similarity_of, K, lam)
+            metrics = evaluate(
+                recommendations, relevant, dataset.genres, popular, dataset.n_items, K
+            )
+            rows.append((name, lam, metrics))
+    return rows
+
+
+def mmr_block(dataset: Dataset, config: TrainConfig, bpr_path: Path, figure: Path) -> str:
+    """Train the BPR model (train period, early stop on validation), sweep lambda, draw the
+    figure to `figure` and return the Markdown block; the test period is never read."""
+    split, val = split_and_val(dataset.ratings)
+    train_bpr(split.train, split.val, dataset.n_users, dataset.n_items, config, bpr_path)
+    rows = mmr_rows(load_model(bpr_path), dataset, split, val)
+    save_figure(plot_tradeoff(rows, k=K), figure)
+    return render_mmr_markdown(rows, K, val)
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -164,7 +225,17 @@ def main(
         action="store_true",
         help="compare popularity, MF (MSE) and MF (BPR) on validation ranking metrics",
     )
+    mode.add_argument(
+        "--mmr",
+        action="store_true",
+        help="re-rank the BPR model's top 50 with MMR, sweep lambda, draw the trade-off figure",
+    )
+    parser.add_argument(
+        "--figure", type=Path, help="with --mmr: write the PNG to FILE (default: the notes figure)"
+    )
     args = parser.parse_args(argv)
+    if args.figure is not None and not args.mmr:
+        parser.error("--figure only goes with --mmr")
 
     dataset = load_dataset()
     if args.split:
@@ -187,6 +258,14 @@ def main(
             bpr_checkpoint_path or checkpoint_dir() / "mf_bpr.pt",
         )
         begin, end = RANK_BEGIN, RANK_END
+    elif args.mmr:
+        block = mmr_block(
+            dataset,
+            train_config or TrainConfig(),
+            bpr_checkpoint_path or checkpoint_dir() / "mf_bpr.pt",
+            args.figure or figure_path(),
+        )
+        begin, end = MMR_BEGIN, MMR_END
     else:
         block = render_markdown(summarize(dataset))
         begin, end = BEGIN, END

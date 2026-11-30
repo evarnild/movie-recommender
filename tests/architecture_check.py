@@ -12,7 +12,7 @@ PACKAGE = "movie_recommender"
 LAYERS: dict[str, tuple[str, ...]] = {
     "config": ("config",),
     "pure": ("split", "metrics", "baseline", "rerank", "model", "stats", "ranking"),
-    "io": ("data", "train", "coldstart"),
+    "io": ("data", "train", "coldstart", "plots"),
     "entry": ("explore",),
 }
 
