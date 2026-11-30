@@ -52,7 +52,7 @@ def test_six_lambdas_per_similarity_with_metrics_in_range(run):
         lams = [lam for n, lam, _ in run["rows"] if n == name]
         assert lams == list(LAMBDAS) == [1.0, 0.9, 0.8, 0.7, 0.6, 0.5]
     for _, _, m in run["rows"]:
-        for value in (m.recall, m.ndcg, m.coverage, m.diversity, m.popularity):
+        for value in (m.recall, m.ndcg, m.mrr, m.coverage, m.diversity, m.popularity):
             assert 0.0 <= value <= 1.0
         assert m.n_users == len(run["val"].users)
 
@@ -96,6 +96,23 @@ def test_every_reranked_list_has_ten_warm_unseen_items(run, dataset):
         assert len(items) == K and len(set(items)) == K
         assert not seen[user, items].any() and warm[items].all()
         assert set(items) <= set(candidates[user][0])
+
+
+@pytest.mark.needs_data
+def test_committed_block_has_an_mrr_column_in_range_after_ndcg_in_every_row():
+    text = NOTES.read_text(encoding="utf-8")
+    block = text.split(MMR_BEGIN + "\n", 1)[1].split(MMR_END, 1)[0]
+    cells = [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in block.splitlines()
+        if line.startswith("|")
+    ]
+    headers = [row for row in cells if row[0] == "lambda"]
+    rows = [row for row in cells if row[0] not in ("lambda", "---:")]
+    assert len(headers) == 2 and len(rows) == 12
+    assert all(h[1:4] == ["Recall@10", "NDCG@10", "MRR@10"] for h in headers)
+    assert all(0.0 <= float(row[3]) <= 1.0 for row in rows)
+    assert "Users evaluated: 69" in block and "Users dropped (not in train): 116" in block
 
 
 @pytest.mark.needs_data

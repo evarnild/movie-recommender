@@ -45,6 +45,7 @@ def test_real_metrics_lie_in_unit_interval(run):
     for value in (
         metrics.recall,
         metrics.ndcg,
+        metrics.mrr,
         metrics.coverage,
         metrics.diversity,
         metrics.popularity,
@@ -64,6 +65,21 @@ def test_real_no_seen_item_is_recommended(run):
 @pytest.mark.needs_data
 def test_real_top_decile_has_169_items(run):
     assert len(run[3]) == 169
+
+
+@pytest.mark.needs_data
+def test_committed_baseline_row_keeps_the_old_cells_and_adds_an_mrr_column_in_range():
+    text = NOTES.read_text(encoding="utf-8")
+    block = text.split(BASELINE_BEGIN + "\n", 1)[1].split(BASELINE_END, 1)[0]
+    header, _, row = [
+        [cell.strip() for cell in line.strip("|").split("|")] for line in block.splitlines()
+    ]
+    assert header[1:4] == ["Recall@10", "NDCG@10", "MRR@10"]
+    # Recall, NDCG, Coverage, Diversity, Popularity, users evaluated, users dropped as
+    # committed before MRR was added.
+    assert row[0] == "popularity"
+    assert row[1:3] + row[4:] == ["0.0961", "0.1117", "0.0434", "0.8271", "1.0000", "69", "116"]
+    assert 0.0 <= float(row[3]) <= 1.0
 
 
 @pytest.mark.needs_data

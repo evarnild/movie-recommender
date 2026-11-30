@@ -82,17 +82,44 @@ def test_metrics_are_fractions_and_the_popularity_row_equals_the_baseline(run, d
             K,
         )
         m = rows[name]
-        for value in (m.recall, m.ndcg, m.coverage, m.diversity, m.popularity):
+        for value in (m.recall, m.ndcg, m.mrr, m.coverage, m.diversity, m.popularity):
             assert 0.0 <= value <= 1.0
     text = NOTES.read_text(encoding="utf-8")
     baseline = text.split(BASELINE_BEGIN + "\n", 1)[1].split(BASELINE_END, 1)[0]
     pop = rows["popularity"]
     row = (
-        f"| popularity | {pop.recall:.4f} | {pop.ndcg:.4f} | {pop.coverage:.4f} "
+        f"| popularity | {pop.recall:.4f} | {pop.ndcg:.4f} | {pop.mrr:.4f} | {pop.coverage:.4f} "
         f"| {pop.diversity:.4f} | {pop.popularity:.4f} | {pop.n_users} |"
     )
     assert row in baseline
     assert np.isclose(pop.popularity, 1.0)
+
+
+# The five metric cells (Recall, NDCG, Coverage, Diversity, Popularity) committed before MRR
+# was added; the MRR column went in between NDCG and Coverage and moved none of them.
+OLD_CELLS = {
+    "popularity": ["0.0961", "0.1117", "0.0434", "0.8271", "1.0000", "69"],
+    "MF (MSE)": ["0.0467", "0.0584", "0.0999", "0.7988", "0.5884", "69"],
+    "MF (BPR)": ["0.0874", "0.1187", "0.1243", "0.7934", "0.8391", "69"],
+}
+
+
+@pytest.mark.needs_data
+def test_committed_rank_block_keeps_the_old_cells_and_adds_an_mrr_column_in_range():
+    text = NOTES.read_text(encoding="utf-8")
+    block = text.split(RANK_BEGIN + "\n", 1)[1].split(RANK_END, 1)[0]
+    rows = {}
+    for line in block.splitlines():
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if line.startswith("| ") and cells[0] in OLD_CELLS:
+            rows[cells[0]] = cells
+    header = [cell.strip() for cell in block.splitlines()[0].strip("|").split("|")]
+    assert header[1:4] == ["Recall@10", "NDCG@10", "MRR@10"]
+    assert set(rows) == set(OLD_CELLS)
+    for name, old in OLD_CELLS.items():
+        assert rows[name][1:3] + rows[name][4:] == old
+        assert 0.0 <= float(rows[name][3]) <= 1.0
+    assert "Users dropped (not in train): 116" in block
 
 
 @pytest.mark.needs_data
