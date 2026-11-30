@@ -7,13 +7,13 @@ title: Add MRR (mean reciprocal rank) to the evaluation harness
 review_tier:
 intent_accepted: 2026-11-30 by-agent    # owner: "accept 10"
 spec_accepted: 2026-11-30 by-agent    # owner: "yes to 10"
-plan_approved:
+plan_approved: 2026-11-30 by-agent    # auto: owner "A /auto 10" (auto_authorized 2026-11-30); k < 1 guard on mrr_at_k only (option A)
 live_checked:
 merged:
 konmari: skip    # owner: "skip konmari step for this project"
-auto_authorized: 2026-11-30 by-agent    # owner: "/auto 10"
+auto_authorized: 2026-11-30 by-agent    # owner: "A /auto 10"
 auto_round:
-auto_stopped: plan found the spec incomplete
+auto_stopped:
 follows_up:
 links:
   - intents/4-metrics-popularity-baseline    the harness this extends
