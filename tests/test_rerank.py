@@ -21,6 +21,12 @@ def test_normalise_all_equal_gives_ones():
     assert normalise_scores([2.5, 2.5, 2.5]).tolist() == [1.0, 1.0, 1.0]
 
 
+def test_normalise_rejects_empty_and_2d():
+    for bad in ([], [[1.0, 2.0]]):
+        with pytest.raises(ValueError, match="non-empty 1-D"):
+            normalise_scores(bad)
+
+
 def test_normalise_single_element_is_one():
     assert normalise_scores([-4.0]).tolist() == [1.0]
 
@@ -120,7 +126,7 @@ def test_toy_example_differs_from_the_top_three_and_uses_the_max_penalty():
     #   c1 .4-.45=-.05, c2 .3-.3=0, c3 .1-.05=.05, c4 -.25 -> c3.
     # Round 3 (penalty = max over c0 and c3): c1 .4-.45=-.05, c2 .3-.3=0 (max .6),
     #   c4 -.25 -> c2. With the mean of the two similarities c1 would win (.175 vs
-    #   .025), and with their sum too (-.1 vs -.25).
+    #   .025), and with their sum too (-.05 vs -.25).
     candidates = [10, 11, 12, 13, 14]
     assert mmr_rerank(candidates, TOY_SCORES, TOY_SIM, 3, 0.5) == [10, 13, 12]
 
@@ -135,7 +141,7 @@ def test_lambda_one_is_the_plain_top_k_whatever_the_similarity():
     reordering = 1 - np.eye(5)
     nan = np.full((5, 5), np.nan)
     some_nan = np.ones((5, 5))
-    some_nan[2:, 0] = np.nan  # never read at lam = 1, so no candidate may be skipped
+    some_nan[2:, 0] = np.nan  # read but never used at lam = 1, so no candidate may be skipped
     for sim in (TOY_SIM, reordering, nan, some_nan):
         assert mmr_rerank(candidates, TOY_SCORES, sim, 4, 1.0) == [9, 8, 7, 6]
     # the same matrix does change the order below 1.0
@@ -180,18 +186,19 @@ def test_result_has_k_distinct_plain_ints():
 
 
 @pytest.mark.parametrize(
-    "kwargs",
+    ("kwargs", "message"),
     [
-        {"lam": -0.1},
-        {"lam": 1.1},
-        {"k": 0},
-        {"candidates": []},
-        {"scores": [1.0, 0.5]},
-        {"similarity": np.eye(4)},
-        {"similarity": np.ones((5, 4))},
+        ({"lam": -0.1}, "lam must be in"),
+        ({"lam": 1.1}, "lam must be in"),
+        ({"k": 0}, "k must be at least 1"),
+        ({"candidates": []}, "candidates must not be empty"),
+        ({"scores": [1.0, 0.5]}, "2 scores for 5 candidates"),
+        ({"scores": [1.0]}, "1 scores for 5 candidates"),
+        ({"similarity": np.eye(4)}, "similarity must be"),
+        ({"similarity": np.ones((5, 4))}, "similarity must be"),
     ],
 )
-def test_invalid_arguments_raise(kwargs):
+def test_invalid_arguments_raise(kwargs, message):
     args = {
         "candidates": [0, 1, 2, 3, 4],
         "scores": TOY_SCORES,
@@ -200,7 +207,7 @@ def test_invalid_arguments_raise(kwargs):
         "lam": 0.5,
     }
     args.update(kwargs)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         mmr_rerank(**args)
 
 

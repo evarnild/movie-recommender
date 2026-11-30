@@ -246,7 +246,7 @@ Shipped: `rerank.py` (`normalise_scores`, `jaccard_similarity`, `cosine_similari
 `docs/architecture.md` and to the `CLAUDE.md` map; the `mmr` block, the figure link and the
 hand-written reading in `notes/results.md`; `notes/accuracy_vs_diversity.png`.
 
-Tests: 31 in `test_rerank.py`, 3 in `test_metrics.py` (new), 8 in `test_plots.py`, 12 in
+Tests: 31 in `test_rerank.py`, 3 in `test_metrics.py` (new), 9 in `test_plots.py`, 12 in
 `test_explore_mmr.py`, 2 in `test_architecture.py`, 1 in `test_config.py`, 5 `needs_data` in
 `test_mmr_real.py`. `npm run verify` without data: all green; with `MOVIELENS_DIR` set to the
 main checkout's data: 352 passed, 0 skipped. Full `explore --mmr` run: about 17 s wall clock.
@@ -267,4 +267,11 @@ Divergences from the plan:
 - Observed on the real data: the genre curve costs under 1.2 points of Recall@10 for
   diversity 0.7934 to 0.8875; the embedding curve leaves genre diversity unchanged and its
   Recall@10 rises (+1.1 points at lambda 0.5). Reported as it came out, not tuned. In the figure
-  the lambda = 1.0 labels of the two curves overlap (the same point).
+  four labels overlap near (0.793, 0.0874): genre 1.0 and embedding 1.0, 0.9 and 0.8 (the
+  embedding coverage labels 12.4%, 12.7% and 13.0% are illegible).
+
+### 2026-11-30: review round 1 rework (implementer)
+
+Tests only, plus README and this entry: `test_invalid_arguments_raise` now matches the
+function's own messages and adds a length-1 `scores` case; `test_normalise_rejects_empty_and_2d`
+added; two wrong test comments fixed; README documents `--figure PATH`. No source change.
