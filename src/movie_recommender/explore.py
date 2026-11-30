@@ -114,9 +114,7 @@ def model_recommendations(
     return recommend_by_scores(scores, users, train, dataset.n_users, dataset.n_items, K)
 
 
-def rank_block(
-    dataset: Dataset, config: TrainConfig, mse_path: Path, bpr_path: Path
-) -> str:
+def rank_block(dataset: Dataset, config: TrainConfig, mse_path: Path, bpr_path: Path) -> str:
     """Popularity, MF (MSE) and MF (BPR) on the same validation users; test is never read.
 
     Both models train on the train period and early-stop on validation; each is then

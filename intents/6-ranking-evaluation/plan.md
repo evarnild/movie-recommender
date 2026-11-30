@@ -245,3 +245,29 @@ Network and model calls: none.
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-11-30: subtasks 1-7 (implementer)
+
+Commits: `2a67b5c` ranking.py masking, top-k and shared `warm_rows`; `3d7e0e9`-range
+commits follow in `git log` order for positive pairs and negatives, `score_items`,
+BPR, `render_ranking_markdown`, `explore --rank`, and the real-data test with the
+notes (final commit).
+
+- Shipped: `ranking.py` (`warm_rows`, `seen_matrix`, `warm_items`, `top_k_masked`,
+  `recommend_by_scores`, `positive_pairs`, `sample_negatives`), registered in
+  `LAYERS["pure"]`, `docs/architecture.md` and the `CLAUDE.md` map;
+  `train._warm_rows` deleted, `train_mf` uses `ranking.warm_rows`, existing
+  `test_train.py` cases unchanged; `MatrixFactorization.score_items`; `bpr_loss`,
+  `BprResult`, `train_bpr`; `metrics.render_ranking_markdown`; `explore --rank`
+  (`rank_block`, `model_recommendations`, keyword-only `bpr_checkpoint_path`);
+  `tests/test_rank_real.py`; the `rank` block and prose in `notes/results.md`; README.
+- Tests: 263 passed, 15 skipped without data; 282 passed with `MOVIELENS_DIR` set to
+  the main checkout's data (the `needs_data` tests run).
+- Real run: `explore --rank --write notes/results.md` took about 24 s wall-clock
+  (both models, CPU); a second run gave a byte-identical file. Result: popularity
+  wins Recall@10 and Diversity, MF (BPR) wins NDCG@10 and Coverage, MF (MSE) has the
+  lowest Popularity share; 69 users scored. Nothing was tuned.
+- Divergences: `recommend_popular` was left as §4 wrote it (not re-expressed over
+  `top_k_masked`). `render_ranking_markdown` shows the dropped-user count once under
+  the table (spec B11) rather than as a column. AC13's "popularity row equals §4's"
+  is checked against the committed baseline block's first four columns.
