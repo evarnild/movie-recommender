@@ -14,20 +14,31 @@ from movie_recommender.explore import (
     END,
     MF_BEGIN,
     MF_END,
+    RANK_BEGIN,
+    RANK_END,
     SPLIT_BEGIN,
     SPLIT_END,
     main,
+    model_recommendations,
     splice_block,
 )
 from movie_recommender.metrics import (
     evaluate,
     relevant_by_user,
+    render_ranking_markdown,
     render_results_markdown,
     top_decile_items,
 )
+from movie_recommender.model import MatrixFactorization
 from movie_recommender.split import evaluation_set, render_split_markdown, time_split
 from movie_recommender.stats import render_markdown, render_mf_markdown, summarize
-from movie_recommender.train import TrainConfig, TrainResult, load_model, train_mf
+from movie_recommender.train import (
+    TrainConfig,
+    TrainResult,
+    load_model,
+    train_bpr,
+    train_mf,
+)
 
 
 @pytest.fixture
@@ -356,3 +367,178 @@ def test_train_defaults_are_the_default_config_and_checkpoint_path(mf_data, monk
     assert main(["--train"]) == 0
     assert seen["config"] == TrainConfig()
     assert seen["path"] == checkpoint_dir() / "mf.pt"
+
+
+# --- --rank (the ranking comparison block) ---
+
+
+def _rank_expected(dataset, split, val, config, tmp_path):
+    """The block built independently of `rank_block`, from the same public pieces."""
+    train_mf(split.train, split.val, dataset.n_users, dataset.n_items, config, tmp_path / "e1.pt")
+    train_bpr(split.train, split.val, dataset.n_users, dataset.n_items, config, tmp_path / "e2.pt")
+    popular = top_decile_items(split.train, dataset.n_items)
+    relevant = relevant_by_user(val.relevant)
+    rows = {}
+    for name, rec in {
+        "popularity": recommend_popular(split.train, val.users, 10, dataset.n_items),
+        "MF (MSE)": model_recommendations(
+            load_model(tmp_path / "e1.pt"), val.users, split.train, dataset
+        ),
+        "MF (BPR)": model_recommendations(
+            load_model(tmp_path / "e2.pt"), val.users, split.train, dataset
+        ),
+    }.items():
+        rows[name] = evaluate(rec, relevant, dataset.genres, popular, dataset.n_items, 10)
+    return render_ranking_markdown(rows, 10, val), rows
+
+
+@pytest.fixture
+def rank_data(tmp_path, monkeypatch):
+    data = tmp_path / "ml"
+    data.mkdir()
+    items = [
+        (i, f"Item {i} (1990)", "01-Jan-1990", [i % 5, 5 + i % 7, 12 + i % 3 * (i % 2)])
+        for i in range(1, 32)
+    ]
+    write_movielens(data, ratings=_rich_ratings(), items=items)
+    monkeypatch.setenv("MOVIELENS_DIR", str(data))
+    dataset = load_dataset(data)
+    split = time_split(dataset.ratings)
+    val = evaluation_set(split.val, split.train)
+    assert len(val.users) >= 2
+    expected, rows = _rank_expected(dataset, split, val, TINY, tmp_path)
+    return expected, rows, baseline_row(dataset, split, val)
+
+
+def baseline_row(dataset, split, val):
+    recs = recommend_popular(split.train, val.users, 10, dataset.n_items)
+    return evaluate(
+        recs,
+        relevant_by_user(val.relevant),
+        dataset.genres,
+        top_decile_items(split.train, dataset.n_items),
+        dataset.n_items,
+        10,
+    )
+
+
+def _run_rank(args, tmp_path, name="r"):
+    return main(
+        args,
+        train_config=TINY,
+        checkpoint_path=tmp_path / f"{name}_mse.pt",
+        bpr_checkpoint_path=tmp_path / f"{name}_bpr.pt",
+    )
+
+
+def test_rank_prints_the_block_and_writes_both_checkpoints(rank_data, tmp_path, capsys):
+    expected, rows, _ = rank_data
+    assert _run_rank(["--rank"], tmp_path) == 0
+    assert capsys.readouterr().out == expected
+    assert load_model(tmp_path / "r_mse.pt") is not None
+    assert load_model(tmp_path / "r_bpr.pt") is not None
+    assert list(rows) == ["popularity", "MF (MSE)", "MF (BPR)"]
+    assert expected.count("\n| ") >= 3
+
+
+def test_rank_popularity_row_is_the_baseline_row(rank_data):
+    _, rows, baseline = rank_data
+    assert rows["popularity"] == baseline
+    assert rows["MF (MSE)"].n_users == rows["MF (BPR)"].n_users == baseline.n_users
+
+
+def test_rank_write_uses_rank_markers_keeps_other_blocks_and_is_idempotent(rank_data, tmp_path):
+    expected, _, _ = rank_data
+    target = tmp_path / "notes" / "results.md"
+    target.parent.mkdir()
+    other = (
+        f"# T\n\n{BASELINE_BEGIN}\nBASE\n{BASELINE_END}\n\nmine\n\n"
+        f"{MF_BEGIN}\nMF\n{MF_END}\n\n{RANK_BEGIN}\nSTALE\n{RANK_END}\n\nend\n"
+    )
+    target.write_text(other, encoding="utf-8")
+    assert _run_rank(["--rank", "--write", str(target)], tmp_path) == 0
+    first = target.read_bytes()
+    assert target.read_text(encoding="utf-8") == (
+        f"# T\n\n{BASELINE_BEGIN}\nBASE\n{BASELINE_END}\n\nmine\n\n"
+        f"{MF_BEGIN}\nMF\n{MF_END}\n\n{RANK_BEGIN}\n{expected}{RANK_END}\n\nend\n"
+    )
+    assert b"\r\n" not in first
+    _run_rank(["--rank", "--write", str(target)], tmp_path, "again")
+    assert target.read_bytes() == first
+
+
+def test_rank_markers_are_the_documented_ones():
+    assert RANK_BEGIN == "<!-- rank:begin -->"
+    assert RANK_END == "<!-- rank:end -->"
+
+
+@pytest.mark.parametrize("other", ["--split", "--baseline", "--train"])
+def test_rank_is_mutually_exclusive_with_other_modes(other):
+    with pytest.raises(SystemExit) as exc:
+        main(["--rank", other])
+    assert exc.value.code == 2
+
+
+def test_rank_trains_on_train_and_validation_frames_only(rank_data, tmp_path, monkeypatch):
+    seen = []
+    for name in ("train_mf", "train_bpr"):
+        real = getattr(explore_module, name)
+
+        def spy(train, val, *args, _real=real):
+            seen.append((train, val))
+            return _real(train, val, *args)
+
+        monkeypatch.setattr(explore_module, name, spy)
+    _run_rank(["--rank"], tmp_path)
+    split = time_split(load_dataset().ratings)
+    assert len(seen) == 2
+    for train, val in seen:
+        assert train.equals(split.train) and val.equals(split.val)
+    assert len(split.test) > 0
+
+
+def test_rank_defaults_are_the_default_config_and_checkpoint_paths(rank_data, monkeypatch):
+    seen = []
+    dataset = load_dataset()
+
+    def fake_train(train, val, n_users, n_items, config, path):
+        seen.append((config, path))  # nothing is trained or written
+
+    def fake_load(path):
+        return MatrixFactorization(dataset.n_users, dataset.n_items, 2, 3.0)
+
+    monkeypatch.setattr(explore_module, "train_mf", fake_train)
+    monkeypatch.setattr(explore_module, "train_bpr", fake_train)
+    monkeypatch.setattr(explore_module, "load_model", fake_load)
+    assert main(["--rank"]) == 0
+    assert seen == [
+        (TrainConfig(), checkpoint_dir() / "mf.pt"),
+        (TrainConfig(), checkpoint_dir() / "mf_bpr.pt"),
+    ]
+
+
+def test_model_recommendations_return_k_items_per_user(rank_data):
+    dataset = load_dataset()
+    split, val = explore_module.split_and_val(dataset.ratings)
+    model = MatrixFactorization(dataset.n_users, dataset.n_items, 2, 3.0)
+    rec = model_recommendations(model, val.users, split.train, dataset)
+    assert set(rec) == {int(u) for u in val.users}
+    assert all(len(items) == 10 for items in rec.values())
+
+
+def test_rank_gets_the_popularity_inputs_of_the_baseline(rank_data, tmp_path, monkeypatch):
+    seen = []
+    real = explore_module.recommend_popular
+
+    def spy(*args):
+        seen.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(explore_module, "recommend_popular", spy)
+    _run_rank(["--rank"], tmp_path)
+    dataset = load_dataset()
+    split, val = explore_module.split_and_val(dataset.ratings)
+    assert len(seen) == 1
+    train, users, k, n_items = seen[0]
+    assert train.equals(split.train) and (users == val.users).all()
+    assert (k, n_items) == (10, dataset.n_items)

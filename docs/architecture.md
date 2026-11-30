@@ -21,7 +21,7 @@ principles as the project needs; reviews cite them by number.
 ## Layers and dependencies
 
 1. **The core stays pure.** The pure core (`split`, `metrics`, `baseline`,
-   `rerank`, `model`, `stats`, under `src/movie_recommender/`) takes arrays, tensors
+   `rerank`, `model`, `stats`, `ranking`, under `src/movie_recommender/`) takes arrays, tensors
    and dataframes and returns the same. It never imports `os`, `pathlib`,
    `shutil`, `requests`, `urllib`, `sentence_transformers` or
    `huggingface_hub`, never calls `torch.save` or `torch.load`, and never
@@ -33,7 +33,7 @@ principles as the project needs; reviews cite them by number.
    import the io layer. *Enforced* by `tests/test_architecture.py`.
 
    Modules (layer config): `config`
-   Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`
+   Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`, `ranking`
    Modules (layer io): `data`, `train`, `coldstart`
    Modules (layer entry): `explore`
 

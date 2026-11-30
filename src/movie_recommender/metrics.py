@@ -139,3 +139,22 @@ def render_results_markdown(metrics: Metrics, k: int, eval_set: EvalSet) -> str:
         f"| {metrics.n_users:,} | {eval_set.n_users_cold:,} |",
     ]
     return "\n".join(lines) + "\n"
+
+
+def render_ranking_markdown(rows: Mapping[str, Metrics], k: int, eval_set: EvalSet) -> str:
+    """The ranking comparison: one row per recommender, in the order of `rows`.
+
+    Fractions with 4 decimals as in `render_results_markdown`; the users dropped for being
+    absent from train (the same for every row) are stated once under the table.
+    """
+    lines = [
+        f"| Model | Recall@{k} | NDCG@{k} | Coverage | Diversity | Popularity | Users evaluated |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for name, m in rows.items():
+        lines.append(
+            f"| {name} | {m.recall:.4f} | {m.ndcg:.4f} | {m.coverage:.4f} "
+            f"| {m.diversity:.4f} | {m.popularity:.4f} | {m.n_users:,} |"
+        )
+    lines += ["", f"Users dropped (not in train): {eval_set.n_users_cold:,}"]
+    return "\n".join(lines) + "\n"

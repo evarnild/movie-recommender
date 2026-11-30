@@ -20,6 +20,7 @@ uv run python -m movie_recommender.explore --write notes/data.md   # data summar
 uv run python -m movie_recommender.explore --split --write notes/split.md   # time split and cold-start counts into notes/split.md
 uv run python -m movie_recommender.explore --baseline --write notes/results.md   # popularity baseline on validation into notes/results.md
 uv run python -m movie_recommender.explore --train --write notes/results.md   # train the matrix factorisation (checkpoints/mf.pt) and add its validation RMSE to notes/results.md
+uv run python -m movie_recommender.explore --rank --write notes/results.md   # train MF with MSE (checkpoints/mf.pt) and BPR (checkpoints/mf_bpr.pt), compare both with popularity on the five ranking metrics in notes/results.md
 ```
 
 The kit needs Node ≥ 22; the Python side needs `uv`.

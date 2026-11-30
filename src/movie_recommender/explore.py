@@ -5,11 +5,14 @@ python -m movie_recommender.explore --write notes/data.md
 python -m movie_recommender.explore --split --write notes/split.md
 python -m movie_recommender.explore --baseline --write notes/results.md
 python -m movie_recommender.explore --train --write notes/results.md
+python -m movie_recommender.explore --rank --write notes/results.md
 """
 
 import argparse
 from pathlib import Path
 
+import numpy as np
+import torch
 from pandas import DataFrame
 
 from movie_recommender.baseline import recommend_popular
@@ -18,9 +21,12 @@ from movie_recommender.data import Dataset, load_dataset
 from movie_recommender.metrics import (
     evaluate,
     relevant_by_user,
+    render_ranking_markdown,
     render_results_markdown,
     top_decile_items,
 )
+from movie_recommender.model import MatrixFactorization
+from movie_recommender.ranking import recommend_by_scores
 from movie_recommender.split import (
     EvalSet,
     Split,
@@ -29,7 +35,7 @@ from movie_recommender.split import (
     time_split,
 )
 from movie_recommender.stats import render_markdown, render_mf_markdown, summarize
-from movie_recommender.train import TrainConfig, train_mf
+from movie_recommender.train import TrainConfig, load_model, train_bpr, train_mf
 
 BEGIN = "<!-- explore:begin -->"
 END = "<!-- explore:end -->"
@@ -39,6 +45,8 @@ BASELINE_BEGIN = "<!-- baseline:begin -->"
 BASELINE_END = "<!-- baseline:end -->"
 MF_BEGIN = "<!-- mf:begin -->"
 MF_END = "<!-- mf:end -->"
+RANK_BEGIN = "<!-- rank:begin -->"
+RANK_END = "<!-- rank:end -->"
 K = 10  # the cut-off of the results table (validation only, never test)
 
 
@@ -96,13 +104,47 @@ def mf_block(dataset: Dataset, config: TrainConfig, checkpoint_path: Path) -> st
     return render_mf_markdown(result)
 
 
+def model_recommendations(
+    model: MatrixFactorization, users: np.ndarray, train: DataFrame, dataset: Dataset
+) -> dict[int, list[int]]:
+    """The top-K recommendations of a trained model for `users` (eval mode, no gradients)."""
+    model.eval()
+    with torch.no_grad():
+        scores = model.score_items(torch.tensor(users, dtype=torch.int64)).numpy()
+    return recommend_by_scores(scores, users, train, dataset.n_users, dataset.n_items, K)
+
+
+def rank_block(dataset: Dataset, config: TrainConfig, mse_path: Path, bpr_path: Path) -> str:
+    """Popularity, MF (MSE) and MF (BPR) on the same validation users; test is never read.
+
+    Both models train on the train period and early-stop on validation; each is then
+    reloaded from its best-epoch checkpoint (`train_mf` and `train_bpr` leave it there).
+    """
+    split, val = split_and_val(dataset.ratings)
+    train_mf(split.train, split.val, dataset.n_users, dataset.n_items, config, mse_path)
+    train_bpr(split.train, split.val, dataset.n_users, dataset.n_items, config, bpr_path)
+    recommendations = {
+        "popularity": recommend_popular(split.train, val.users, K, dataset.n_items),
+        "MF (MSE)": model_recommendations(load_model(mse_path), val.users, split.train, dataset),
+        "MF (BPR)": model_recommendations(load_model(bpr_path), val.users, split.train, dataset),
+    }
+    popular = top_decile_items(split.train, dataset.n_items)
+    relevant = relevant_by_user(val.relevant)
+    rows = {
+        name: evaluate(rec, relevant, dataset.genres, popular, dataset.n_items, K)
+        for name, rec in recommendations.items()
+    }
+    return render_ranking_markdown(rows, K, val)
+
+
 def main(
     argv: list[str] | None = None,
     *,
     train_config: TrainConfig | None = None,
     checkpoint_path: Path | None = None,
+    bpr_checkpoint_path: Path | None = None,
 ) -> int:
-    """`train_config` and `checkpoint_path` are for tests (no command-line flags)."""
+    """`train_config` and the checkpoint paths are for tests (no command-line flags)."""
     parser = argparse.ArgumentParser(prog="movie_recommender.explore", description=__doc__)
     parser.add_argument("--write", type=Path, help="write the block between the markers in FILE")
     mode = parser.add_mutually_exclusive_group()
@@ -116,6 +158,11 @@ def main(
         "--train",
         action="store_true",
         help="train the matrix factorisation, report validation RMSE",
+    )
+    mode.add_argument(
+        "--rank",
+        action="store_true",
+        help="compare popularity, MF (MSE) and MF (BPR) on validation ranking metrics",
     )
     args = parser.parse_args(argv)
 
@@ -132,6 +179,14 @@ def main(
             dataset, train_config or TrainConfig(), checkpoint_path or checkpoint_dir() / "mf.pt"
         )
         begin, end = MF_BEGIN, MF_END
+    elif args.rank:
+        block = rank_block(
+            dataset,
+            train_config or TrainConfig(),
+            checkpoint_path or checkpoint_dir() / "mf.pt",
+            bpr_checkpoint_path or checkpoint_dir() / "mf_bpr.pt",
+        )
+        begin, end = RANK_BEGIN, RANK_END
     else:
         block = render_markdown(summarize(dataset))
         begin, end = BEGIN, END
