@@ -1,6 +1,83 @@
 <!-- generated-by: movie-recommender/review@0.3.0 -->
 # §10 review — Add MRR (mean reciprocal rank) to the evaluation harness
 
+verdict: attest
+tier: attested
+reviewed-commit: 7d1dc4b
+round: 2
+sampled: yes
+run: auto
+live-check: not-needed
+
+Round 2 re-reviews the rework only: the README word is fixed, no code or tests changed, and every check is green. **A post-merge full diff read is due**: `npm run sdlc:scan -- --sample-due auto --exclude 10` printed "nth attested auto change = 3, every 3, sampled: yes", and the verdict is `attest`, so `sampled: yes` applies. KonMari is skipped (`konmari: skip`, the owner's standing choice).
+
+**Tier.** Attested, unchanged: the path table (`src/movie_recommender/metrics.py`, `tests/**`, `notes/**`, `README.md`, `intents/**`); `review_tier:` is empty; no CRITICAL or HIGH finding.
+
+## Passes
+
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass |
+| 2 | Type check | pass |
+| 3 | Behaviour against the spec | pass (no code changed since round 1) |
+| 4 | Tests prove the behaviour | pass (no code changed; round 1 stands: 41 of 42 mutants killed, 1 harmless survivor) |
+| 5 | Conventions | pass |
+| 6 | Numbers in prose | pass |
+| 7 | Documentation | pass (the round-1 finding is resolved) |
+| 8 | Guardrails and hygiene | pass |
+| 9 | Repository-specific footguns | pass (the list is empty) |
+| 10 | Architecture | pass (no code changed) |
+
+**What changed since round 1** (`git log b0b831f..HEAD`, 3 commits): `ce87333` the round-1 `review.md` only; `956943f` `README.md` and `plan.md` `## Progress` only; `7d1dc4b` `metadata.yml` `auto_round: 1 → 2` only. `git diff b0b831f..HEAD -- src tests` is empty. The README word diff shows exactly `five` removed and `six` added, on line 23 (the `--rank` comment). The `plan.md` hunk starts below the Progress marker ("### Rework, review round 1, 2026-11-30"). The new Progress entry's "349 passed, 27 skipped" was measured.
+
+## Type check
+
+```
+> movie-recommender@0.0.0 check:intent
+> node scripts/check-intent.mjs
+
+type-check: PASS (intent 10, feature)
+  note:  10 file(s), 466 line(s) changed outside intents/.
+exit: 0
+```
+
+## Findings
+
+Round 2: no new findings, none needing rework. Round 1, with resolutions:
+- **LOW** `README.md:23` "five ranking metrics": was "Needs rework"; **resolved** in `956943f` (only that word changed).
+- **LOW** `notes/results.md:53` "each of the five metrics" sits above a six-metric table: **worth a look, the owner's.** It stays true of its five-item list, and spec B4/B5 kept it out of scope; rewording it would be a spec change.
+- **LOW** `src/movie_recommender/metrics.py:45-48`, the surviving "guard order swap" mutant: **worth a look, the owner's.** It matters only when `relevant` is empty and `k < 1` at once, and the spec does not say which error wins.
+- **LOW** `tests/test_mmr_real.py:101-115` does not pin the pre-change Recall, NDCG, Coverage, Diversity or Popularity values of the 12 sweep rows: **worth a look, the owner's.** The existing data test comparing the committed block with a fresh run still catches drift, and AC5's list of pinned values names only the baseline and rank rows.
+- Nits, unchanged: two "I3" docstring labels in `evaluate`; block parsing repeated across the three `*_real.py` tests.
+
+## Mutation results
+
+Not re-run: `src/` and `tests/` are byte-identical to round 1's reviewed commit (`b0b831f`). Round 1's results stand: 42 source mutants, 41 killed; "guard order swap" survived and needs no rework.
+
+## Not checked
+
+Carried over from round 1: ZDF's page (https://algorithmen.zdf.de/metriken) was not re-read (no network access in this run; the B5 statements about it are checked only against the spec's recorded reading of a fetch agent's report); the statistical significance of the MRR differences across 69 users beyond the passage's own caution; the §8 branch. New in round 2: no mutation re-run (code unchanged); the regeneration was not repeated (`notes/results.md` is unchanged since round 1, where it reproduced byte for byte).
+
+## Live check
+
+Not needed, for the round-1 reasons: rule 1: no runtime path touched (`train.py`, `coldstart.py`, any `main()`/`__main__.py` untouched, `metrics.py` has no `main()`, `explore.py` untouched); rule 2: `.claude/settings.json` untouched; rule 3: no Not-checked item is runtime behaviour (round 1's real-data regeneration reproduced the committed blocks byte for byte and left the PNG unchanged).
+
+## Verified myself vs. taken on trust
+
+Verified by the reviewer (round 2): HEAD `7d1dc4b` in its own worktree, nothing checked out; `git log`, `git diff --stat`, `git diff -- src tests` (empty) and the README word diff for `b0b831f..HEAD`; `npm run verify` (no `MOVIELENS_DIR`): exit 0, kit tests fail 0, ruff clean, 349 passed, 27 skipped; `npm run check:intent`: PASS; with `MOVIELENS_DIR`: 376 passed; `npm run sdlc:scan -- --sample-due auto --exclude 10`: sampled: yes; `git status --short` empty at the end, no edits made.
+
+Verified by the coordinator, re-run:
+- **Coordinator, re-run:** `uv run pytest -q` in the worktree at 7d1dc4b, no `MOVIELENS_DIR`: 349 passed, 27 skipped (matches the reviewer).
+- **Coordinator, re-run:** `npm run check:intent`: PASS (intent 10, feature).
+- **Coordinator, re-run:** `git diff b0b831f..HEAD --stat -- src tests`: empty; the README word diff: `-five` / `+six` only; `npm run sdlc:scan -- --sample-due auto --exclude 10`: "nth attested auto change = 3, every 3, sampled: yes".
+- No mutant was listed as expected to die in this round, so none was re-run (the round-1 survivor was re-run in round 1 and stays equivalent in effect).
+
+Taken on trust: the ZDF page content as recorded in the spec; the owner's option-A decision (`k < 1` guard with its own message) as recorded in `plan.md` and `metadata.yml`.
+
+# Round 1 (history)
+
+## §10 review round 1 — Add MRR (mean reciprocal rank) to the evaluation harness
+
 verdict: rework
 tier: attested
 reviewed-commit: b0b831f
