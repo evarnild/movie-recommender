@@ -14,6 +14,7 @@ from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from movie_recommender.model import MatrixFactorization
+from movie_recommender.ranking import warm_rows
 
 
 @dataclass(frozen=True)
@@ -63,12 +64,6 @@ def load_model(path: Path) -> MatrixFactorization:
     return model.eval()
 
 
-def _warm_rows(val: DataFrame, train: DataFrame) -> DataFrame:
-    """I1: validation rows whose user and item both appear in train."""
-    keep = val["user_idx"].isin(train["user_idx"]) & val["item_idx"].isin(train["item_idx"])
-    return val[keep]
-
-
 def train_mf(
     train: DataFrame,
     val: DataFrame,
@@ -80,7 +75,7 @@ def train_mf(
     """Train with early stopping; the best epoch's weights end up at `checkpoint_path`."""
     if len(train) == 0:
         raise ValueError("train has no rows")
-    warm = _warm_rows(val, train)
+    warm = warm_rows(val, train)  # I1: the cold rule lives in `ranking`
     if len(warm) == 0:
         raise ValueError("validation has no rows with a user and an item seen in train")
 

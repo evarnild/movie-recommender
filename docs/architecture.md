@@ -33,7 +33,7 @@ principles as the project needs; reviews cite them by number.
    import the io layer. *Enforced* by `tests/test_architecture.py`.
 
    Modules (layer config): `config`
-   Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`
+   Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`, `ranking`
    Modules (layer io): `data`, `train`, `coldstart`
    Modules (layer entry): `explore`
 

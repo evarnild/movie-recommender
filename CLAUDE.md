@@ -152,8 +152,9 @@ down only (`tests/test_architecture.py` enforces it from the imports):
 1. `config`: paths only. `data_dir()` returns `MOVIELENS_DIR` if set, else
    `<repo>/data/ml-100k`; it does no I/O. `checkpoint_dir()` returns `<repo>/checkpoints` (gitignored). No
    other module hard-codes a path.
-2. **Pure core**: `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`
-   (dataset summary, the matrix-factorisation table and their Markdown). Arrays,
+2. **Pure core**: `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`, `ranking`
+   (dataset summary, the matrix-factorisation table and their Markdown; ranking
+   from scores: masking, top-k, BPR pairs and negatives). Arrays,
    tensors and dataframes in, the same out. They never import `os`,
    `pathlib`, `shutil`, `requests`, `urllib`, `sentence_transformers`,
    `huggingface_hub`, never call `torch.save` or `torch.load`, and never import
