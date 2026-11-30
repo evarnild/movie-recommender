@@ -3,7 +3,9 @@ import pandas as pd
 import pytest
 
 from movie_recommender.ranking import (
+    positive_pairs,
     recommend_by_scores,
+    sample_negatives,
     seen_matrix,
     top_k_masked,
     warm_items,
@@ -115,3 +117,56 @@ def test_recommend_by_scores_rejects_misaligned_rows_and_bad_k():
         recommend_by_scores(np.zeros((2, 3)), np.array([0]), train, 1, 3, 1)
     with pytest.raises(ValueError):
         recommend_by_scores(np.zeros((1, 3)), np.array([0]), train, 1, 3, 0)
+
+
+# --- AC5 ---
+
+
+def test_positive_pairs_keeps_four_and_five_in_row_order():
+    train = _frame([3, 1, 2, 1, 0], [0, 5, 2, 7, 1], [5, 3, 4, 1, 4])
+    users, items = positive_pairs(train)
+    assert users.tolist() == [3, 2, 0]
+    assert items.tolist() == [0, 2, 1]
+    assert users.dtype == np.int64 and items.dtype == np.int64
+
+
+# --- AC6 ---
+
+
+def _rated_all_but_two():
+    train = _frame([0] * 6, [0, 1, 2, 3, 4, 5], [1, 5, 3, 4, 2, 1])  # user 0: items 6, 7 free
+    return seen_matrix(train, 2, 8)
+
+
+def test_sample_negatives_never_returns_a_rated_item_and_hits_both_free_ones():
+    rated = _rated_all_but_two()
+    rated[1, 3] = True  # user 1 has rated one item
+    users = np.zeros(2000, dtype=np.int64)
+    drawn = sample_negatives(users, rated, np.random.default_rng(0))
+    assert drawn.shape == (2000,)
+    assert set(drawn.tolist()) == {6, 7}
+    other = sample_negatives(np.ones(2000, dtype=np.int64), rated, np.random.default_rng(0))
+    assert not rated[1, other].any()
+
+
+def test_sample_negatives_is_seeded():
+    rated = _rated_all_but_two()
+    users = np.zeros(200, dtype=np.int64)
+    a = sample_negatives(users, rated, np.random.default_rng(1))
+    b = sample_negatives(users, rated, np.random.default_rng(1))
+    c = sample_negatives(users, rated, np.random.default_rng(2))
+    assert a.tolist() == b.tolist()
+    assert a.tolist() != c.tolist()
+
+
+def test_sample_negatives_user_who_rated_everything_raises():
+    rated = np.ones((2, 3), dtype=bool)
+    rated[1, 0] = False
+    with pytest.raises(ValueError, match="rated every item"):
+        sample_negatives(np.array([1, 0]), rated, np.random.default_rng(0))
+
+
+def test_sample_negatives_empty_input():
+    empty = np.array([], dtype=np.int64)
+    drawn = sample_negatives(empty, np.zeros((1, 3), dtype=bool), np.random.default_rng(0))
+    assert len(drawn) == 0

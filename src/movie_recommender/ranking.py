@@ -7,6 +7,8 @@ Arrays and dataframes in, arrays and lists out. Works on frames with the
 import numpy as np
 from pandas import DataFrame
 
+from movie_recommender.split import RELEVANT_MIN_RATING
+
 
 def warm_rows(val: DataFrame, train: DataFrame) -> DataFrame:
     """The rows of `val` whose user and item both appear in `train` (the cold rule).
@@ -72,3 +74,32 @@ def recommend_by_scores(
     seen = seen_matrix(train, n_users, n_items)[np.asarray(users, dtype=np.int64)]
     lists = top_k_masked(scores, seen, warm_items(train, n_items), k)
     return {int(user): items for user, items in zip(users, lists, strict=True)}
+
+
+def positive_pairs(train: DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """(user_idx, item_idx) of the train rows rated `RELEVANT_MIN_RATING` or more, in row order."""
+    positive = train[train["rating"] >= RELEVANT_MIN_RATING]
+    return (
+        positive["user_idx"].to_numpy(dtype=np.int64),
+        positive["item_idx"].to_numpy(dtype=np.int64),
+    )
+
+
+def sample_negatives(users: np.ndarray, rated: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """One item per entry of `users`, uniform over the items that user has not rated.
+
+    `rated` is `seen_matrix`: any train rating counts, including one below 4.
+    Rejection: entries that hit a rated item are redrawn until none does.
+    """
+    users = np.asarray(users, dtype=np.int64)
+    n_items = rated.shape[1]
+    if len(users) == 0:
+        return np.empty(0, dtype=np.int64)
+    if rated[users].all(axis=1).any():
+        raise ValueError("a user has rated every item: no negative to draw")
+    drawn = rng.integers(0, n_items, size=len(users))
+    bad = rated[users, drawn]
+    while bad.any():
+        drawn[bad] = rng.integers(0, n_items, size=int(bad.sum()))
+        bad = rated[users, drawn]
+    return drawn.astype(np.int64)
