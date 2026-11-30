@@ -250,3 +250,71 @@ Network and model calls: none.
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-11-27: subtasks 1-7 (implementer)
+
+Commits: `0775bb3` entry layer, then `fix long line`, `MatrixFactorization model
+and checkpoint_dir`, `training loop, checkpoints, early stopping`,
+`render_mf_markdown, explore --train, real-data tests, README`, and the notes
+commit (`git log feat/5-matrix-factorization` has the hashes).
+
+Shipped: the entry layer (`tests/architecture_check.py` has a fourth layer
+`entry` = `explore`, `ALLOWED_EXCEPTIONS` removed; `docs/architecture.md`
+principle 2, the `Modules` lines and "Recorded exceptions" back to "(none
+yet)"; `CLAUDE.md` module map); `model.py`; `config.checkpoint_dir()`;
+`train.py`; `render_mf_markdown` in `stats.py`; `explore --train` (keyword-only
+`train_config`, `checkpoint_path` on `main`); README line; the `mf` block and an
+interpretation paragraph in `notes/results.md`.
+
+Tests: 214 passed, 15 skipped without data; 229 passed with
+`MOVIELENS_DIR` set to the main checkout's data (the `needs_data` tests run,
+including AC15: the committed block equals a fresh full run on this machine).
+
+Real run (CPU, `explore --train`): about 7 s wall-clock for the whole command
+(6 epochs; best epoch 3). Validation RMSE 0.9722 against the global-mean 1.0751
+on 1,516 warm rows (9.6% better); training loss 1.1643 to 0.4375. The baseline
+was beaten, so no stop was needed. Nothing was tuned.
+
+Test change for the entry layer: in `test_compliant_snippets_pass` the
+`explore -> data` assertion is kept (now accepted by the layer rule, not an
+exception) and `explore -> train` and `explore -> config/metrics` are added;
+in `test_violations_are_caught` the old `explore -> train` violation is
+replaced by `train/metrics/config -> explore`, `train -> data` and
+`coldstart -> train`, and `data -> explore` is kept. A new test asserts the
+exceptions table is empty. Nothing was weakened.
+
+Divergences: `render_mf_markdown(result)` takes the result only, not
+`(result, config)` as the spec's B10 reads: no config value appears in the
+block, so the parameter would be unused. Mutants run (each failed a test):
+dropping the item bias, dropping the mean, `<=` for the early-stopping tie,
+`weights_only=False`, the validation mean as `global_mean`, unweighted epoch
+loss, no `eval()`, `io` allowed to import `entry`, `--train` fed the test frame.
+
+### 2026-11-27: round 1 rework (implementer)
+
+Commit: `§5: rework r1: tests for review findings, notes and CLAUDE.md wording`
+(see `git log`). Findings 1-11 of `review.md` fixed, tests first where a test
+was the fix: the layer checker now reports a project import whose target is
+not in the layer table (`explore -> mystery`, `from .mystery import x`), and
+`explore -> explore` is a tested violation; a test runs `--train` with no
+keyword arguments and checks the default `TrainConfig()` and
+`checkpoint_dir() / "mf.pt"`; the empty-train test matches "train has no
+rows"; a test pins `val_rmse` to the root of the MSE; a test spies on
+`DataLoader` and `AdamW` (shuffle, num_workers, generator seed 7, lr,
+weight_decay 0.03); the item-embedding init std/mean is asserted; the `mf`
+markers are asserted; the results paragraph no longer says "patience 3";
+CLAUDE.md names `checkpoint_dir()`, the `stats` table and the entry layer's
+only member; `render_mf_markdown` has the comment on its signature.
+The `_warm_rows` duplication and the `mf` block were not touched.
+
+Tests: 221 passed, 15 skipped without data. Mutants (full `uv run pytest -q`
+without `MOVIELENS_DIR`, restored by copy), each now fails: A6 (entry may
+import entry): `test_violations_are_caught[explore-...import explore]`; T9
+(`if False`): `test_empty_train_raises`; T13 (`weight_decay=0.0`), T14
+(`Adam`), T16 (`shuffle=False`), T17 (no generator), T18 (generator seed 0):
+`test_loader_and_optimiser_are_built_as_specified`; T24 (no `sqrt`):
+`test_val_rmse_is_the_root_of_the_mean_squared_error`; E2 (`model.pt`) and E3
+(`max_epochs=1`): `test_train_defaults_are_the_default_config_and_checkpoint_path`;
+E6 (`mf:start`): `test_mf_markers_are_the_documented_ones`; M2b (item std
+0.2): `test_widths_and_init`; the restored `target_layer is not None` skip:
+both `mystery` cases of `test_violations_are_caught`.

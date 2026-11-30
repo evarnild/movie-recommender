@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from movie_recommender.stats import DataSummary, render_markdown, summarize
+from movie_recommender.stats import DataSummary, render_markdown, render_mf_markdown, summarize
 
 
 def _dataset(rows, n_users, n_items):
@@ -112,3 +112,28 @@ def test_decile_share_agrees_with_top_decile_items():
     held = dataset.ratings["item_idx"].isin(head).sum() / len(dataset.ratings)
     assert len(head) == 2
     assert summarize(dataset).top_decile_share == pytest.approx(held)
+
+
+def test_render_mf_markdown_exact_block():
+    result = SimpleNamespace(
+        train_loss=[1.25, 0.9, 0.8],
+        val_rmse=[1.1, 0.95, 0.97],
+        best_epoch=2,
+        baseline_rmse=1.2,
+        n_val_rows=1500,
+        n_train_rows=80000,
+        stopped_early=True,
+    )
+    assert render_mf_markdown(result) == (
+        "| Measure | Value |\n"
+        "| --- | ---: |\n"
+        "| Training rows | 80,000 |\n"
+        "| Validation rows used (user and item seen in train) | 1,500 |\n"
+        "| Epochs run | 3 |\n"
+        "| Best epoch | 2 |\n"
+        "| Training loss, first epoch (MSE) | 1.2500 |\n"
+        "| Training loss, last epoch (MSE) | 0.8000 |\n"
+        "| Validation RMSE, best epoch | 0.9500 |\n"
+        "| Validation RMSE, global-mean baseline (same rows) | 1.2000 |\n"
+        "| Improvement over the baseline | 20.8% |\n"
+    )

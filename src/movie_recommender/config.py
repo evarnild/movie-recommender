@@ -10,3 +10,8 @@ def data_dir() -> Path:
     if override:
         return Path(override)
     return _REPO_ROOT / "data" / "ml-100k"
+
+
+def checkpoint_dir() -> Path:
+    """Return the (gitignored) directory for model checkpoints. Does no I/O."""
+    return _REPO_ROOT / "checkpoints"

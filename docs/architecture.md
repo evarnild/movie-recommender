@@ -27,18 +27,23 @@ principles as the project needs; reviews cite them by number.
    `huggingface_hub`, never calls `torch.save` or `torch.load`, and never
    imports `data`, `train`, `coldstart` or `explore`. *Enforced* by
    `tests/test_architecture.py`.
-2. **Dependencies point one way.** Three layers, bottom up, and a module
+2. **Dependencies point one way.** Four layers, bottom up, and a module
    imports only from layers below it (the pure core may also import its own
-   layer). *Enforced* by `tests/test_architecture.py`.
+   layer). Only the entry layer may
+   import the io layer. *Enforced* by `tests/test_architecture.py`.
 
    Modules (layer config): `config`
    Modules (layer pure): `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`
-   Modules (layer io): `data`, `train`, `coldstart`, `explore`
+   Modules (layer io): `data`, `train`, `coldstart`
+   Modules (layer entry): `explore`
 
    `config` holds paths only and imports nothing from the project. The I/O
    and orchestration layer reads dataset files (`data`), sets seeds and writes
-   checkpoints (`train`) and downloads an embedding model (`coldstart`). A
-   module that exists but is missing from this list fails the test.
+   checkpoints (`train`) and downloads an embedding model (`coldstart`). The
+   entry layer holds the commands (`explore`, the `python -m
+   movie_recommender.explore` entry point): they wire the io layer to the
+   core and present the result, and nothing imports them. A module that
+   exists but is missing from this list fails the test.
 
 ## Where logic lives
 
@@ -82,6 +87,4 @@ principles as the project needs; reviews cite them by number.
 
 ## Recorded exceptions
 
-| Exception | Principle | Reason |
-| --- | --- | --- |
-| `explore` (io) imports `data` (io) | 2 | `explore` is the command that wires `data` to `stats`; it has no other home. The checker lists this one pair (`ALLOWED_EXCEPTIONS`); any other io-to-io import still fails. |
+(none yet)

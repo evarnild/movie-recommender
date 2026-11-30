@@ -146,22 +146,24 @@ npm run sessions -- --log 30    # the raw event tail
 The principles, how each is checked and the recorded exceptions are in
 `docs/architecture.md`; this section is the module map.
 
-Python package `src/movie_recommender/`, three layers, dependencies pointing
+Python package `src/movie_recommender/`, four layers, dependencies pointing
 down only (`tests/test_architecture.py` enforces it from the imports):
 
 1. `config`: paths only. `data_dir()` returns `MOVIELENS_DIR` if set, else
-   `<repo>/data/ml-100k`; it does no I/O. No other module hard-codes a path.
+   `<repo>/data/ml-100k`; it does no I/O. `checkpoint_dir()` returns `<repo>/checkpoints` (gitignored). No
+   other module hard-codes a path.
 2. **Pure core**: `split`, `metrics`, `baseline`, `rerank`, `model`, `stats`
-   (dataset summary and its Markdown). Arrays,
+   (dataset summary, the matrix-factorisation table and their Markdown). Arrays,
    tensors and dataframes in, the same out. They never import `os`,
    `pathlib`, `shutil`, `requests`, `urllib`, `sentence_transformers`,
    `huggingface_hub`, never call `torch.save` or `torch.load`, and never import
-   `data`, `train` or `coldstart`.
+   `data`, `train`, `coldstart` or `explore`.
 3. **I/O and orchestration**: `data` (reads the dataset files), `train`
-   (seeds, loops, checkpoints), `coldstart` (downloads an embedding model),
-   `explore` (the `python -m movie_recommender.explore` entry point).
-   One recorded exception to the rule above: `explore` imports `data` (reason in
-   `docs/architecture.md`, "Recorded exceptions").
+   (seeds, loops, checkpoints), `coldstart` (downloads an embedding model).
+4. **Entry**: `explore`, its only member (the `python -m movie_recommender.explore` entry
+   point). It may import `config`, the pure core and the I/O layer, so it
+   wires `data` to `train` and `stats` with no recorded exception; nothing
+   imports it.
 
 Conventions: seeds are set in `train`, never in the pure core. Tests never
 read real data; a test that needs it carries `@pytest.mark.needs_data` and is

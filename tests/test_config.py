@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from movie_recommender.config import data_dir
+from movie_recommender.config import checkpoint_dir, data_dir
 
 
 def test_env_var_wins(monkeypatch, tmp_path):
@@ -27,3 +27,15 @@ def test_missing_dir_does_no_io(monkeypatch, tmp_path):
     monkeypatch.setenv("MOVIELENS_DIR", str(missing))
     assert data_dir() == Path(missing)
     assert not missing.exists()
+
+
+def test_checkpoint_dir_default_is_under_repo_root():
+    result = checkpoint_dir()
+    assert result.name == "checkpoints"
+    assert (result.parent / "pyproject.toml").is_file()
+
+
+def test_checkpoint_dir_does_no_io_and_ignores_data_override(monkeypatch, tmp_path):
+    monkeypatch.setenv("MOVIELENS_DIR", str(tmp_path / "x"))
+    assert checkpoint_dir() == checkpoint_dir()
+    assert tmp_path not in checkpoint_dir().parents

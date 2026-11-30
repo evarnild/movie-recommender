@@ -87,3 +87,46 @@ def render_markdown(summary: DataSummary) -> str:
     for rating, count in summary.rating_counts.items():
         lines.append(f"| {rating} | {count:,} | {count / summary.n_ratings * 100:.1f}% |")
     return "\n".join(lines) + "\n"
+
+
+class _MfResult(Protocol):
+    """What `render_mf_markdown` needs from `train.TrainResult` (stats never imports `train`)."""
+
+    @property
+    def train_loss(self) -> list[float]: ...
+
+    @property
+    def val_rmse(self) -> list[float]: ...
+
+    @property
+    def best_epoch(self) -> int: ...
+
+    @property
+    def baseline_rmse(self) -> float: ...
+
+    @property
+    def n_val_rows(self) -> int: ...
+
+    @property
+    def n_train_rows(self) -> int: ...
+
+
+def render_mf_markdown(result: _MfResult) -> str:
+    # B10 reads (result, config); no config value appears in the block, so only the result.
+    """The matrix-factorisation block: one measure per row, losses and RMSE to 4 decimals."""
+    best = result.val_rmse[result.best_epoch - 1]
+    gain = (result.baseline_rmse - best) / result.baseline_rmse * 100
+    lines = [
+        "| Measure | Value |",
+        "| --- | ---: |",
+        f"| Training rows | {result.n_train_rows:,} |",
+        f"| Validation rows used (user and item seen in train) | {result.n_val_rows:,} |",
+        f"| Epochs run | {len(result.val_rmse)} |",
+        f"| Best epoch | {result.best_epoch} |",
+        f"| Training loss, first epoch (MSE) | {result.train_loss[0]:.4f} |",
+        f"| Training loss, last epoch (MSE) | {result.train_loss[-1]:.4f} |",
+        f"| Validation RMSE, best epoch | {best:.4f} |",
+        f"| Validation RMSE, global-mean baseline (same rows) | {result.baseline_rmse:.4f} |",
+        f"| Improvement over the baseline | {gain:.1f}% |",
+    ]
+    return "\n".join(lines) + "\n"
