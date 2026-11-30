@@ -84,3 +84,24 @@ def test_widths_and_init():
 def test_eval_is_deterministic(model):
     users, items = torch.tensor([0, 1, 2]), torch.tensor([3, 2, 1])
     assert torch.equal(model(users, items), model(users, items))
+
+
+# --- score_items (AC1) ---
+
+
+def test_score_items_equals_forward_entry_by_entry_under_no_grad(model):
+    users = torch.tensor([2, 0, 1, 0])  # unordered, with a repeat
+    with torch.no_grad():
+        scores = model.score_items(users)
+        assert scores.shape == (4, 4) and scores.dtype == torch.float32
+        for row, user in enumerate(users.tolist()):
+            for item in range(4):
+                single = model(torch.tensor([user]), torch.tensor([item]))
+                assert scores[row, item].item() == pytest.approx(single.item(), abs=1e-6)
+
+
+def test_score_items_hand_value_and_gradient_is_left_to_the_caller(model):
+    # user 1, item 2: 3.5 + 0.2 + 0.6 + (-0.5 - 4.0) = -0.2
+    scores = model.score_items(torch.tensor([1]))
+    assert scores[0, 2].item() == pytest.approx(-0.2, abs=1e-6)
+    assert scores.requires_grad  # no no_grad inside: the caller decides

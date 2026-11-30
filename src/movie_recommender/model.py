@@ -30,3 +30,17 @@ class MatrixFactorization(nn.Module):
             + self.item_bias(items).squeeze(1)
             + dot
         )
+
+    def score_items(self, users: torch.Tensor) -> torch.Tensor:
+        """The full prediction of every item for each of `users`: shape (U, n_items).
+
+        Entry [i, j] equals `forward(users[i], j)` (I7: mean and user bias kept, so there
+        is one definition of a score). No `no_grad` here: the caller decides.
+        """
+        items = self.item_emb.weight  # (n_items, dim)
+        return (
+            self.global_mean
+            + self.user_bias(users)  # (U, 1)
+            + self.item_bias.weight.squeeze(1)[None, :]  # (1, n_items)
+            + self.user_emb(users) @ items.T
+        )
